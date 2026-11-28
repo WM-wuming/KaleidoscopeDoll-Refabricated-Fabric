@@ -1,5 +1,8 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 plugins {
     id 'eclipse'
@@ -93,6 +96,10 @@ if (target != project.minecraft_version) {
     loom.runs.configureEach {
         runDir("build/minecraft-${target}/run/${name}")
     }
+}
+if (providers.gradleProperty("clientSmoke").isPresent()) {
+    ext.clientSmokePackFormat = profile.resourcePack
+    apply from: 'gradle/client-smoke.gradle'
 }
 
 if (legacyBaseline in ["1.20.1", "1.21.1", "1.21.4"]) {
@@ -328,6 +335,26 @@ def runtimeJava = providers.gradleProperty("minecraftRuntimeJava").map { Integer
 tasks.withType(JavaExec).configureEach {
     javaLauncher = javaToolchains.launcherFor {
         languageVersion.set(runtimeJava.map { JavaLanguageVersion.of(it) })
+    }
+}
+
+if (System.getProperty("os.name").startsWith("Windows") &&
+        [projectDir, gradle.gradleUserHomeDir].any { !StandardCharsets.US_ASCII.newEncoder().canEncode(it.absolutePath) }) {
+    tasks.named("runClient", JavaExec) {
+        def clientClasspath = files(((ConfigurableFileCollection) classpath).from.toArray())
+        dependsOn clientClasspath
+        setClasspath(files())
+        doFirst {
+            // Loom skips its UTF-8 argfile here, and Fabric needs a real classpath rather than a manifest-only JAR.
+            def charset = Charset.forName(System.getProperty("native.encoding"))
+            def classpathArg = clientClasspath.asPath.replace('\\', '/')
+            if (!charset.newEncoder().canEncode(classpathArg)) {
+                throw new GradleException("The Windows code page cannot encode the client classpath. Use ASCII-only project and Gradle cache paths.")
+            }
+            def argsFile = new File(temporaryDir, "client-classpath.args")
+            Files.writeString(argsFile.toPath(), "-classpath\n\"${classpathArg}\"\n", charset)
+            jvmArgs "@${argsFile.absolutePath}"
+        }
     }
 }
 

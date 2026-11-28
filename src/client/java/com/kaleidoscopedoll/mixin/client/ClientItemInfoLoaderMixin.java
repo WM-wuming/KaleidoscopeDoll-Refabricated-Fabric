@@ -24,16 +24,17 @@ public abstract class ClientItemInfoLoaderMixin {
     private static void kaleidoscopeDoll$loadDollModels(ResourceManager resources, Executor executor,
                                                       CallbackInfoReturnable<CompletableFuture<LoadedClientInfos>> callback) {
         callback.setReturnValue(callback.getReturnValue().thenApplyAsync(loaded -> {
-            var items = new HashMap<>(loaded.contents());
-            resources.listResources(CustomDollConfigPacks.MODEL_PREFIX, file -> file.getPath().endsWith(".json"))
-                    .forEach((file, resource) -> {
-                        var id = CustomDollConfigPacks.modelIdFromFile(file);
-                        if (id != null) {
-                            var model = new CuboidItemModelWrapper.Unbaked(CustomDollConfigPacks.renderModel(id), Optional.empty(), List.of());
-                            items.put(JavaDollModels.runtimeItemId(id), new ClientItem(model, ClientItem.Properties.DEFAULT));
-                        }
-                    });
-            return new LoadedClientInfos(items);
+            var models = resources.listResources(CustomDollConfigPacks.MODEL_PREFIX, file -> file.getPath().endsWith(".json"));
+            var original = loaded.contents();
+            var items = original;
+            for (var file : models.keySet()) {
+                var id = CustomDollConfigPacks.modelIdFromFile(file);
+                if (id == null) continue;
+                if (items == original) items = new HashMap<>(original);
+                var model = new CuboidItemModelWrapper.Unbaked(CustomDollConfigPacks.renderModel(id), Optional.empty(), List.of());
+                items.put(JavaDollModels.runtimeItemId(id), new ClientItem(model, ClientItem.Properties.DEFAULT));
+            }
+            return items == original ? loaded : new LoadedClientInfos(items);
         }, executor));
     }
 }

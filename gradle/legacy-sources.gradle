@@ -150,6 +150,10 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                             if (beforeComponents || beforeRecipeInput) {
                                 line = line.replace("ATTACKING_ENTITY", "KILLER_ENTITY")
                             }
+                            if (firstLegacy || legacyRecipeHolder) {
+                                line = line.replace("Object registryContext = level.getServer().reloadableRegistries();",
+                                        "Object registryContext = level.getServer().getLootData();")
+                            }
                             if (firstLegacy && line.contains("var parsed = LootTable.DIRECT_CODEC.parse(")) {
                                 return "        return net.minecraft.world.level.storage.loot.LootDataType.TABLE.deserialize(new net.minecraft.resources.ResourceLocation(\"kaleidoscope_doll\", \"custom\"), drop.table());"
                             }

@@ -52,19 +52,19 @@ final class ServerDollPackCache {
         }
     }
 
-    boolean contains(DollPackPackets.PackInfo info, byte[] key) {
-        try (var ignored = open(info, key)) {
-            return true;
-        } catch (IOException e) {
-            return false;
+    MemoryDollPack store(DollPackPackets.PackInfo info, byte[] bytes, byte[] key) throws IOException {
+        var pack = decode(info, bytes, key);
+        boolean stored = false;
+        try {
+            write(path(info, key), bytes);
+            stored = true;
+            return pack;
+        } finally {
+            if (!stored) pack.close();
         }
     }
 
-    void store(DollPackPackets.PackInfo info, byte[] bytes, byte[] key) throws IOException {
-        try (var ignored = decode(info, bytes, key)) {
-            // Validate the decrypted archive before writing the original bytes to disk.
-        }
-        var path = path(info, key);
+    private void write(Path path, byte[] bytes) throws IOException {
         Files.createDirectories(directory);
         Path temporary = Files.createTempFile(directory, "incoming-", ".tmp");
         try {

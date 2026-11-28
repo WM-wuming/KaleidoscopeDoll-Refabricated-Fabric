@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 
 public final class ClientDollPackSync {
@@ -20,6 +21,7 @@ public final class ClientDollPackSync {
     private static DollPackPackets.Offer latestOffer;
     private static Download download;
     private static Selection active = Selection.EMPTY;
+    private static List<MemoryDollPack> preparedPacks = List.of();
     private static boolean mounted;
 
     private ClientDollPackSync() {
@@ -65,12 +67,25 @@ public final class ClientDollPackSync {
         if (offer.key().length != 0) {
             cache.removePlaintext();
         }
-        if (offer.packs().stream().allMatch(info -> cache.contains(info, offer.key()))) {
-            apply(client, offer);
-        } else if (ClientPlayNetworking.canSend(DollPackPackets.Request.TYPE)) {
-            download = new Download(offer);
-            ClientPlayNetworking.send(new DollPackPackets.Request(offer.version()));
+        var selection = Selection.from(offer);
+        if (active.matches(selection) && (selection.packs().isEmpty() || mounted || !preparedPacks.isEmpty())) {
+            cache.prune(selection.paths(cache));
+            return;
         }
+        var sources = new ArrayList<MemoryDollPack>();
+        try {
+            for (var info : selection.packs()) {
+                sources.add(cache.open(info, selection.key()));
+            }
+        } catch (IOException e) {
+            sources.forEach(MemoryDollPack::close);
+            if (ClientPlayNetworking.canSend(DollPackPackets.Request.TYPE)) {
+                download = new Download(offer);
+                ClientPlayNetworking.send(new DollPackPackets.Request(offer.version()));
+            }
+            return;
+        }
+        apply(client, selection, sources);
     }
 
     private static void receiveChunk(Minecraft client, ClientPacketListener handler, DollPackPackets.Chunk chunk) {
@@ -82,10 +97,7 @@ public final class ClientDollPackSync {
             if (download.accept(chunk)) {
                 var complete = download;
                 download = null;
-                for (int i = 0; i < complete.archives.length; i++) {
-                    cache.store(complete.offer.packs().get(i), complete.archives[i], complete.offer.key());
-                }
-                apply(client, complete.offer);
+                apply(client, Selection.from(complete.offer), storeDownloadedPacks(complete));
             }
         } catch (IOException e) {
             download = null;
@@ -94,26 +106,48 @@ public final class ClientDollPackSync {
         }
     }
 
+    private static List<MemoryDollPack> storeDownloadedPacks(Download complete) throws IOException {
+        var sources = new ArrayList<MemoryDollPack>();
+        var seen = new HashSet<DollPackPackets.PackInfo>();
+        boolean stored = false;
+        try {
+            for (int i = 0; i < complete.archives.length; i++) {
+                var info = complete.offer.packs().get(i);
+                var pack = cache.store(info, complete.archives[i], complete.offer.key());
+                if (seen.add(info)) sources.add(pack);
+                else pack.close();
+            }
+            stored = true;
+            return sources;
+        } finally {
+            if (!stored) sources.forEach(MemoryDollPack::close);
+        }
+    }
+
     private static void deactivate(Minecraft client) {
         if (active != Selection.EMPTY) {
+            discardPreparedPacks();
             active = Selection.EMPTY;
             client.reloadResourcePacks();
         }
     }
 
-    private static void apply(Minecraft client, DollPackPackets.Offer offer) {
-        var selection = new Selection(offer.packs().stream().distinct().toList(), offer.key());
+    private static void apply(Minecraft client, Selection selection, List<MemoryDollPack> sources) {
         var selectedCache = cache;
-        if (active.packs().equals(selection.packs()) && Arrays.equals(active.key(), selection.key())) {
-            selectedCache.prune(selection.paths(selectedCache));
-            return;
-        }
+        discardPreparedPacks();
         active = selection;
-        client.reloadResourcePacks().thenRunAsync(() -> {
+        preparedPacks = sources;
+        client.reloadResourcePacks().whenCompleteAsync((unused, error) -> {
             if (cache == selectedCache && active == selection) {
-                selectedCache.prune(selection.paths(selectedCache));
+                discardPreparedPacks();
+                if (error == null) selectedCache.prune(selection.paths(selectedCache));
             }
         }, client);
+    }
+
+    private static void discardPreparedPacks() {
+        preparedPacks.forEach(MemoryDollPack::close);
+        preparedPacks = List.of();
     }
 
     public static List<PackResources> addToReload(Minecraft client, List<PackResources> packs, boolean recovery) {
@@ -122,13 +156,19 @@ public final class ClientDollPackSync {
             return packs;
         }
         var sources = new ArrayList<PackResources>();
-        for (var info : active.packs()) {
-            try {
-                sources.add(cache.open(info, active.key()));
-            } catch (IOException e) {
-                sources.forEach(PackResources::close);
-                KaleidoscopeDoll.LOGGER.warn("Could not open server doll config {}: {}", info.sha256(), e.getMessage());
-                return packs;
+        if (!preparedPacks.isEmpty()) {
+            // Hand ownership to the resource manager. Other reloads reopen the cache.
+            sources.addAll(preparedPacks);
+            preparedPacks = List.of();
+        } else {
+            for (var info : active.packs()) {
+                try {
+                    sources.add(cache.open(info, active.key()));
+                } catch (IOException e) {
+                    sources.forEach(PackResources::close);
+                    KaleidoscopeDoll.LOGGER.warn("Could not open server doll config {}: {}", info.sha256(), e.getMessage());
+                    return packs;
+                }
             }
         }
         // The resource manager owns these handles; the pack repository never sees them.
@@ -155,6 +195,14 @@ public final class ClientDollPackSync {
 
     private record Selection(List<DollPackPackets.PackInfo> packs, byte[] key) {
         private static final Selection EMPTY = new Selection(List.of(), new byte[0]);
+
+        static Selection from(DollPackPackets.Offer offer) {
+            return new Selection(offer.packs().stream().distinct().toList(), offer.key());
+        }
+
+        boolean matches(Selection other) {
+            return packs.equals(other.packs) && Arrays.equals(key, other.key);
+        }
 
         List<Path> paths(ServerDollPackCache cache) {
             return packs.stream().map(info -> cache.path(info, key)).toList();

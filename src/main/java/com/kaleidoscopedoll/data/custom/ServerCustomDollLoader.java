@@ -51,7 +51,7 @@ public class ServerCustomDollLoader {
      * 缓存数据
      */
     private static final Set<String> MODELS = Sets.newLinkedHashSet();
-    private static volatile Map<String, FolderDollPack.Drop> drops = Map.of();
+    private static volatile DropSnapshot drops = new DropSnapshot(Map.of());
 
     public static void init() throws IOException {
         if (!Files.isDirectory(ROOT)) {
@@ -82,7 +82,7 @@ public class ServerCustomDollLoader {
 
         // 最后把内部数据包读取的数据存入
         ServerCustomDollResourceLoader.putAll(MODELS);
-        drops = Map.copyOf(loadedDrops);
+        drops = new DropSnapshot(Map.copyOf(loadedDrops));
         ServerDollPackSync.refresh(ROOT);
     }
 
@@ -125,10 +125,11 @@ public class ServerCustomDollLoader {
 
     private static Optional<List<ItemStack>> rollDrops(String modelId, ServerLevel level, Supplier<LootParams> params) {
         if (modelId == null) return Optional.empty();
-        var drop = drops.get(modelId);
+        var snapshot = drops;
+        var drop = snapshot.definitions.get(modelId);
         if (drop == null) return Optional.empty();
         try {
-            return readLootTable(level, drop).map(value -> value.getRandomItems(params.get()));
+            return snapshot.table(level, modelId, drop).map(value -> value.getRandomItems(params.get()));
         } catch (RuntimeException e) {
             KaleidoscopeDoll.LOGGER.warn("Could not roll doll loot table {}: {}", drop.path(), e.getMessage());
             return Optional.empty();
@@ -139,6 +140,25 @@ public class ServerCustomDollLoader {
         var parsed = LootTable.DIRECT_CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, level.getServer().reloadableRegistries().lookup()), drop.table());
         parsed.error().ifPresent(error -> KaleidoscopeDoll.LOGGER.warn("Invalid doll loot table {}: {}", drop.path(), error.message()));
         return parsed.result();
+    }
+
+    private static final class DropSnapshot {
+        private final Map<String, FolderDollPack.Drop> definitions;
+        private final Map<String, Optional<LootTable>> decoded = new HashMap<>();
+        private Object context;
+
+        private DropSnapshot(Map<String, FolderDollPack.Drop> definitions) {
+            this.definitions = definitions;
+        }
+
+        synchronized Optional<LootTable> table(ServerLevel level, String modelId, FolderDollPack.Drop drop) {
+            Object registryContext = level.getServer().reloadableRegistries();
+            if (context != registryContext) {
+                decoded.clear();
+                context = registryContext;
+            }
+            return decoded.computeIfAbsent(modelId, id -> readLootTable(level, drop));
+        }
     }
 
     private static void loadFromDirectory(Path directory) {

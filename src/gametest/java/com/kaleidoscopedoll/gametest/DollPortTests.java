@@ -234,6 +234,15 @@ public final class DollPortTests {
                 check(items.size() == 3 && items.stream().map(item -> item.getItem().getItem()).collect(java.util.stream.Collectors.toSet())
                         .equals(Set.of(Items.DIAMOND, Items.DIRT, Items.APPLE)),
                         "Entity did not drop the loot results and keep its held item drop");
+
+                Files.writeString(folder.resolve(entries.get(4)), """
+                        {"pools":[{"rolls":1,"bonus_rolls":0,"entries":[{"type":"minecraft:item","name":"minecraft:emerald"}]}]}
+                        """);
+                ServerCustomDollLoader.init();
+                blockEntity.setModelId(base + "prize");
+                var reloaded = Block.getDrops(state, level, absolute, blockEntity);
+                check(reloaded.size() == 1 && reloaded.get(0).is(Items.EMERALD),
+                        "The previous loot table was still cached after reloading");
             } finally {
                 for (String entry : entries) Files.deleteIfExists(folder.resolve(entry));
                 Files.deleteIfExists(folder.resolve("custom_dolls/loot_table"));

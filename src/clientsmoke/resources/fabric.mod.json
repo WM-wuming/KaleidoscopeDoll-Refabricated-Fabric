@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "kaleidoscopedoll_client_smoke",
+  "version": "1.0.0",
+  "environment": "client",
+  "depends": { "kaleidoscope_doll": "*" },
+  "entrypoints": { "client": ["com.kaleidoscopedoll.smoke.ClientSmoke"] }
+}

@@ -60,9 +60,11 @@ Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.3，产物位�
 
 使用 `./gradlew '-PminecraftTarget=26.1.2' runGameTest` 可用目标 JDK 运行无界面世界测试，覆盖电脑扣费、抽奖机、玩偶物品数据与自定义 ZIP 登记。仅在需要用其他 JDK 测试游戏时，才传入 `-PminecraftRuntimeJava=<版本>`；这不会改变编译 JDK。
 
-推送到 `fabric` 或向该分支提交拉取请求时，GitHub Actions 会自动构建并运行世界测试，也可在 **Actions → Build** 手动运行。成功后可从该次运行的 **Artifacts** 下载对应版本的模组 JAR。
+使用 `./gradlew '-PminecraftTarget=26.1.2' -PclientSmoke runClient` 可运行客户端检查，验证主菜单、模组资源加载和加密资源包缓存。测试结束后客户端会自动退出，运行目录与平时的 `runClient` 分开。
 
-默认分支构建成功后，工作流会按 `gradle.properties` 的 `mod_version` 自动创建 `v<版本号>` 标签和 GitHub Release，并附上 26.3 模组 JAR；其他版本从 Actions 构建产物下载。相同版本不会重复发布或替换；发布下一版时请先更新 `mod_version`。PR 构建不会发布。
+推送到 `fabric` 或向该分支提交拉取请求时，GitHub Actions 会为所有支持版本构建模组并运行世界测试和客户端检查，也可在 **Actions → Build** 手动运行。成功后可从该次运行的 **Artifacts** 下载对应版本的模组 JAR。
+
+推送到 `fabric` 分支或在该分支手动运行工作流时，全部版本构建和测试通过后，会按 `gradle.properties` 的 `mod_version` 创建 GitHub Release。标题是模组版本号，标签为 `v<版本号>`；各 Minecraft 版本的 JAR 都会附在同一个 Release 中。相同版本不会重复发布或替换；发布下一版时请先更新 `mod_version`。PR 构建不会发布。
 
 ## 许可证与致谢
 
