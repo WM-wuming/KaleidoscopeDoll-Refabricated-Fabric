@@ -95,9 +95,11 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
+          # SDL 3's GLX path cannot find a matching visual on the Xvfb runner.
+          SDL_VIDEO_FORCE_EGL: ${{ matrix.minecraft == '26.3' && '1' || '0' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libegl1 libegl-mesa0 mesa-vulkan-drivers
           xvfb-run -a ./gradlew "-PminecraftTarget=${{ matrix.minecraft }}" \
             "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_${{ matrix.target_java }}_X64" \
             -PclientSmoke runClient --console=plain
