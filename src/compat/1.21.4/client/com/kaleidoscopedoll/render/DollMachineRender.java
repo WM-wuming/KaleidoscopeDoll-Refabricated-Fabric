@@ -42,7 +42,8 @@ public class DollMachineRender implements BlockEntityRenderer<DollMachineBlockEn
         pose.rotateAround(Axis.YP.rotationDegrees(180 - facing.toYRot()), 0.5f, 0, 0.5f);
         animation.prepare(machine, machine.getBlockPos().asLong(), partialTick);
         animation.getBone("root").ifPresent(root ->
-                LegacyDollRender.transform(pose, root, root.getRotZ() >= 0 ? 1 / 16.0 : 15 / 16.0, 0.5));
+                LegacyDollRender.transform(pose, root, root.getRotZ() >= 0 ? 1 / 16.0 : 15 / 16.0,
+                        root.getRotX() >= 0 ? 15 / 16.0 : 1 / 16.0));
         LegacyDollRender.model(state, models.getModel(SHELL), pose, buffers, light, overlay);
         float time = animation.getBone("prize_clock").map(clock -> clock.getPosX()).orElse(0F);
         for (int i = 0; i < PRIZES.size(); i++) {

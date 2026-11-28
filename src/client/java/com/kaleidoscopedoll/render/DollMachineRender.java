@@ -90,11 +90,12 @@ public class DollMachineRender extends GeoBlockRenderer<DollMachineBlockEntity, 
         var pass = RenderPassInfo.create(this, state, pose, camera, false);
         pass.renderPosed(() -> {
             pass.model().getBone("root").ifPresent(bone -> {
-                var roll = bone.frameSnapshot;
-                if (roll != null) {
-                    // Pivot on the grounded edge as the cabinet rocks from side to side.
-                    double edge = roll.getRotZ() >= 0 ? 1 / 16.0 : 15 / 16.0;
-                    AnimatedRootModel.transform(pose, roll, edge, 0, 0.5);
+                var tilt = bone.frameSnapshot;
+                if (tilt != null) {
+                    // Keep the lowest corner of the base on the floor on both axes.
+                    double x = tilt.getRotZ() >= 0 ? 1 / 16.0 : 15 / 16.0;
+                    double z = tilt.getRotX() >= 0 ? 15 / 16.0 : 1 / 16.0;
+                    AnimatedRootModel.transform(pose, tilt, x, 0, z);
                 }
             });
             submitPart(collector, pose, shell, state.lightCoords);

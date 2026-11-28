@@ -4,6 +4,9 @@ import com.kaleidoscopedoll.KaleidoscopeDoll;
 import com.kaleidoscopedoll.client.bedrock.BedrockModel;
 import com.kaleidoscopedoll.client.custom.CustomDollAssets.Kind;
 import com.kaleidoscopedoll.data.custom.CustomDollConfigPacks;
+import com.kaleidoscopedoll.data.custom.DollPack;
+import com.kaleidoscopedoll.data.custom.DollPackState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.jetbrains.annotations.Nullable;
@@ -13,106 +16,71 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.zip.ZipFile;
 
 public class CustomDollLoader {
     private static final Path ROOT = CustomDollConfigPacks.ROOT;
-    private static final String RESOURCE_ROOT = "custom_dolls/";
     private static final Kind[] KINDS = Kind.values();
 
-    private static CustomDollAssets resourceAssets = new CustomDollAssets();
     private static CustomDollAssets assets = new CustomDollAssets();
 
-    public static void reloadResources(ResourceManager manager) throws IOException {
-        CustomDollAssets loaded = new CustomDollAssets();
-        for (Kind kind : KINDS) {
-            String prefix = RESOURCE_ROOT + kind.directory;
-            manager.listResources(prefix, id -> id.getPath().endsWith(kind.extension)).forEach((id, resource) -> {
-                try (var stream = resource.open()) {
-                    loaded.read(kind, kind.assetName(id.getPath(), prefix.length() + 1), stream);
-                } catch (IOException | RuntimeException e) {
-                    KaleidoscopeDoll.LOGGER.error("Failed to load custom doll resource: {}", id, e);
-                }
-            });
-        }
-        resourceAssets = loaded;
-        init();
+    public static void init() throws IOException {
+        reloadResources(Minecraft.getInstance().getResourceManager());
     }
 
-    public static void init() throws IOException {
-        if (!Files.isDirectory(ROOT)) {
-            Files.createDirectories(ROOT);
-        }
-        CustomDollAssets loaded = new CustomDollAssets();
-        try (var paths = Files.list(ROOT)) {
-            paths.forEach(path -> {
-                if (Files.isDirectory(path)) {
-                    loadFromDirectory(loaded, path);
-                } else if (CustomDollConfigPacks.isArchive(path)) {
-                    loadFromZip(loaded, path);
+    private static void loadSynced(CustomDollAssets loaded, ResourceManager manager) {
+        for (Kind kind : KINDS) {
+            String prefix = CustomDollConfigPacks.RESOURCE_ROOT + kind.directory;
+            manager.listResourceStacks(prefix, id -> id.getNamespace().equals(KaleidoscopeDoll.MOD_ID)
+                    && id.getPath().endsWith(kind.extension)).forEach((id, resources) -> {
+                for (var resource : resources) {
+                    if (!ClientDollPackSync.isCurrentSource(resource.sourcePackId())) continue;
+                    try (var stream = resource.open()) {
+                        loaded.read(kind, kind.assetName(id.getPath()), stream);
+                    } catch (IOException | RuntimeException e) {
+                        KaleidoscopeDoll.LOGGER.error("Failed to load synced doll resource: {}", id, e);
+                    }
                 }
             });
+        }
+    }
+
+    public static void reloadResources(ResourceManager manager) throws IOException {
+        Files.createDirectories(ROOT);
+        var disabled = DollPackState.readDisabled();
+        CustomDollAssets loaded = new CustomDollAssets();
+        try (var paths = Files.list(ROOT)) {
+            for (Path path : paths.filter(DollPack::isCandidate).sorted().toList()) {
+                if (!disabled.contains(path.getFileName().toString())) loadPack(loaded, path);
+            }
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
 
-        loaded.putAll(resourceAssets);
+        loadSynced(loaded, manager);
+        var textures = Minecraft.getInstance().getTextureManager();
+        assets.textures.forEach((name, id) -> {
+            if (!loaded.textures.containsKey(name)) textures.release(id);
+        });
+        assets.closeAnimations();
         assets = loaded;
     }
 
-    private static void loadFromDirectory(CustomDollAssets target, Path directory) {
-        for (Kind kind : KINDS) {
-            Path assetDirectory = directory.resolve(kind.directory);
-            if (!Files.isDirectory(assetDirectory)) {
-                continue;
-            }
-            try (var paths = Files.list(assetDirectory)) {
-                paths.forEach(path -> {
-                    String fileName = path.getFileName().toString();
-                    if (!fileName.endsWith(kind.extension) || !Files.isRegularFile(path)) {
-                        return;
-                    }
-                    try (var stream = Files.newInputStream(path)) {
-                        target.read(kind, kind.assetName(fileName, 0), stream);
-                    } catch (IOException | RuntimeException e) {
-                        KaleidoscopeDoll.LOGGER.error("Failed to load custom doll file: {}", path, e);
-                    }
-                });
-            } catch (IOException | UncheckedIOException e) {
-                KaleidoscopeDoll.LOGGER.error("Failed to list custom doll directory: {}", assetDirectory, e);
-            }
-        }
-    }
-
-    private static void loadFromZip(CustomDollAssets target, Path file) {
-        try (ZipFile zip = new ZipFile(file.toFile())) {
-            if (CustomDollConfigPacks.hasJavaModels(zip)) {
-                return;
-            }
-            var entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                var entry = entries.nextElement();
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                String path = entry.getName().replace('\\', '/');
-                if (path.startsWith("/")) {
-                    path = path.substring(1);
-                }
+    private static void loadPack(CustomDollAssets target, Path source) {
+        try (var pack = DollPack.open(source)) {
+            for (var entry : pack.clientFiles().entrySet()) {
+                String path = entry.getKey();
                 for (Kind kind : KINDS) {
-                    if (!path.endsWith(kind.extension) || !kind.zipPath.matcher(path).matches()) {
-                        continue;
-                    }
-                    try (var stream = zip.getInputStream(entry)) {
-                        target.read(kind, kind.assetName(path, path.lastIndexOf('/') + 1), stream);
+                    if (!path.startsWith(kind.directory + "/")) continue;
+                    try (var stream = entry.getValue().open()) {
+                        target.read(kind, kind.assetName(path), stream);
                     } catch (IOException | RuntimeException e) {
-                        KaleidoscopeDoll.LOGGER.error("Failed to load custom doll entry {} from {}", path, file, e);
+                        KaleidoscopeDoll.LOGGER.error("Failed to load custom doll file: {}", entry.getValue().location(), e);
                     }
                     break;
                 }
             }
-        } catch (IOException e) {
-            KaleidoscopeDoll.LOGGER.error("Failed to load custom dolls from zip: {}", file, e);
+        } catch (IOException | UncheckedIOException e) {
+            KaleidoscopeDoll.LOGGER.warn("Skipping custom doll pack {}: {}", source, e.getMessage());
         }
     }
 
@@ -122,6 +90,10 @@ public class CustomDollLoader {
 
     public static @Nullable Identifier getTexture(String name) {
         return assets.textures.get(name);
+    }
+
+    public static void tickTextures() {
+        assets.tickTextures();
     }
 
     public static String getLanguage(String locale, String key) {

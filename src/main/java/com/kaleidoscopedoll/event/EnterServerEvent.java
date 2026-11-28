@@ -5,6 +5,7 @@ import com.kaleidoscopedoll.network.NetworkHandler;
 import com.kaleidoscopedoll.network.ServerDollPackSync;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 public class EnterServerEvent {
@@ -19,5 +20,9 @@ public class EnterServerEvent {
             ServerPlayNetworking.send(player, new NetworkHandler.CustomDollReloadPayload(ServerCustomDollLoader.getModels()));
         }
         ServerDollPackSync.offer(player);
+    }
+
+    public static void syncAll(MinecraftServer server) {
+        server.getPlayerList().getPlayers().forEach(EnterServerEvent::sync);
     }
 }

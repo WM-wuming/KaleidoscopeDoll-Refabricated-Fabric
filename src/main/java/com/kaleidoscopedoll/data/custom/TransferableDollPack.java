@@ -1,6 +1,5 @@
 package com.kaleidoscopedoll.data.custom;
 
-import com.kaleidoscopedoll.KaleidoscopeDoll;
 import com.google.gson.JsonParseException;
 import net.minecraft.util.GsonHelper;
 
@@ -13,25 +12,15 @@ import java.nio.file.Files;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public final class TransferableDollPack {
-    private static final int MAX_ENTRIES = 8192;
-    private static final long MAX_UNCOMPRESSED_BYTES = 64L * 1024 * 1024;
-    private static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
-    private static final long MAX_TEXTURE_PIXELS = 16L * 1024 * 1024;
-    private static final Pattern ASSET = Pattern.compile(
-            "assets/([a-z0-9_.-]+)/(?:models/.+\\.json|textures/.+\\.png(?:\\.mcmeta)?|custom_dolls/lang/[a-z0-9_]+\\.json)");
-    private static final Set<String> ROOT_FILES = Set.of("pack.mcmeta", "pack.png");
-
     private TransferableDollPack() {
     }
 
     public static void validate(ZipFile zip) throws IOException {
-        validate(zip.entries(), zip::getEntry, zip::getInputStream);
+        validate(zip.entries(), zip::getInputStream);
     }
 
     public static void validate(byte[] bytes) throws IOException {
@@ -46,22 +35,20 @@ public final class TransferableDollPack {
         }
     }
 
-    public static <E extends ZipEntry> void validate(Enumeration<? extends E> entries,
-                                                      Function<String, E> find, EntryInput<E> input) throws IOException {
-        long remaining = MAX_UNCOMPRESSED_BYTES;
-        long remainingPixels = MAX_TEXTURE_PIXELS;
+    public static <E extends ZipEntry> void validate(Enumeration<? extends E> entries, EntryInput<E> input) throws IOException {
+        long remaining = DollPack.MAX_EXPANDED_BYTES;
+        long remainingPixels = DollPack.MAX_TEXTURE_PIXELS;
         byte[] buffer = new byte[8192];
         Set<String> seen = new HashSet<>();
         boolean hasModels = false;
         while (entries.hasMoreElements()) {
             var entry = entries.nextElement();
             String name = entry.getName();
-            if (!seen.add(name) || !name.matches("[a-z0-9_./-]+") || name.startsWith("/")
-                    || name.contains("//") || Set.of(".", "..").stream().anyMatch(part -> name.equals(part)
-                    || name.startsWith(part + "/") || name.contains("/" + part + "/") || name.endsWith("/" + part))) {
+            if (!seen.add(name) || !name.startsWith(CustomDollConfigPacks.ASSET_ROOT)
+                    || !DollPack.isClientFile(name.substring(CustomDollConfigPacks.ASSET_ROOT.length()))) {
                 throw new IOException("Invalid ZIP entry: " + name);
             }
-            if (seen.size() > MAX_ENTRIES) {
+            if (seen.size() > DollPack.MAX_ENTRIES) {
                 throw new IOException("Too many ZIP entries");
             }
             long size = entry.getSize();
@@ -69,16 +56,7 @@ public final class TransferableDollPack {
                 throw new IOException("Doll ZIP exceeds its uncompressed size limit");
             }
             remaining -= size;
-            if (entry.isDirectory()) {
-                continue;
-            }
-            var asset = ASSET.matcher(name);
-            if (!ROOT_FILES.contains(name)
-                    && (!asset.matches() || Set.of("minecraft", KaleidoscopeDoll.MOD_ID).contains(asset.group(1)))) {
-                throw new IOException("Non-doll resource in transferred ZIP: " + name);
-            }
-            hasModels |= CustomDollConfigPacks.modelIdFromAsset(name) != null;
-            if (!name.endsWith(".png") && size > MAX_JSON_BYTES) {
+            if (!name.endsWith(".png") && size > DollPack.MAX_JSON_BYTES) {
                 throw new IOException("Oversized doll JSON: " + name);
             }
             if (entry.getMethod() != ZipEntry.STORED && entry.getMethod() != ZipEntry.DEFLATED) {
@@ -88,26 +66,23 @@ public final class TransferableDollPack {
             if (remainingPixels < 0) {
                 throw new IOException("Doll ZIP exceeds its texture pixel limit");
             }
+            if (name.startsWith(CustomDollConfigPacks.ASSET_ROOT + "models/")) {
+                String modelId = CustomDollConfigPacks.modelId(name.substring(name.lastIndexOf('/') + 1));
+                try (var reader = new InputStreamReader(input.open(entry), StandardCharsets.UTF_8)) {
+                    DollPack.validateModel(GsonHelper.parse(reader), modelId);
+                } catch (JsonParseException e) {
+                    throw new IOException("Invalid doll model: " + name, e);
+                }
+                hasModels = true;
+            }
         }
 
-        var metadata = find.apply("pack.mcmeta");
-        if (metadata == null || metadata.getSize() > 16 * 1024) {
-            throw new IOException("Missing or oversized pack metadata");
-        }
-        try (var reader = new InputStreamReader(input.open(metadata), StandardCharsets.UTF_8)) {
-            var fields = GsonHelper.parse(reader).keySet();
-            if (!fields.equals(Set.of("pack"))) {
-                throw new IOException("Transferred packs may not define filters or overlays");
-            }
-        } catch (JsonParseException e) {
-            throw new IOException("Invalid pack metadata", e);
-        }
         if (!hasModels) {
-            throw new IOException("No Java doll models found");
+            throw new IOException("No Bedrock doll models found");
         }
     }
 
-    private static long checkEntry(InputStream stream, ZipEntry entry, byte[] buffer) throws IOException {
+    static long checkEntry(InputStream stream, ZipEntry entry, byte[] buffer) throws IOException {
         try (stream) {
             long pixels = 0;
             long expanded = 0;

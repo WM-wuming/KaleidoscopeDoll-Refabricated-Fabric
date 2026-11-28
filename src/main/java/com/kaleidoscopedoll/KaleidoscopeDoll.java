@@ -1,5 +1,6 @@
 package com.kaleidoscopedoll;
 
+import com.kaleidoscopedoll.block.DollMachineBlock;
 import com.kaleidoscopedoll.command.RootCommand;
 import com.kaleidoscopedoll.config.GeneralConfig;
 import com.kaleidoscopedoll.data.resources.ServerCustomDollReloadListener;
@@ -46,6 +47,7 @@ public class KaleidoscopeDoll implements ModInitializer {
 
         NetworkHandler.init();
 
+        DollMachineBlock.registerInteractions();
         DollClickEntityEvent.register();
         PhantomSpawnEvent.register();
         EnterServerEvent.register();

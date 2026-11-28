@@ -1,6 +1,7 @@
 package com.kaleidoscopedoll.item.crafting;
 
 import com.kaleidoscopedoll.init.ModRecipes;
+import com.kaleidoscopedoll.item.CustomDollItem;
 import com.kaleidoscopedoll.item.DollEntityItem;
 import com.kaleidoscopedoll.item.DollItem;
 import net.minecraft.world.item.ItemStack;
@@ -9,6 +10,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
+import org.apache.commons.lang3.StringUtils;
 
 public class DollEntityCraftingRecipe extends CustomRecipe {
     public DollEntityCraftingRecipe() {
@@ -24,7 +26,7 @@ public class DollEntityCraftingRecipe extends CustomRecipe {
             ItemStack stack = input.getItem(i);
             if (!stack.isEmpty()) {
                 itemCount++;
-                if (stack.getItem() instanceof DollItem) {
+                if (isDoll(stack)) {
                     hasDollItem = true;
                 } else if (stack.is(Items.SLIME_BALL)) {
                     hasSlimeBall = true;
@@ -39,19 +41,24 @@ public class DollEntityCraftingRecipe extends CustomRecipe {
 
     @Override
     public ItemStack assemble(CraftingInput input) {
-        ItemStack dollItemStack = ItemStack.EMPTY;
         for (int i = 0; i < input.size(); i++) {
             ItemStack stack = input.getItem(i);
-            if (stack.getItem() instanceof DollItem) {
-                dollItemStack = stack;
-                break;
-            }
+            if (isDoll(stack)) return deployableDoll(stack);
         }
-        if (dollItemStack.isEmpty()) {
-            return ItemStack.EMPTY;
+        return ItemStack.EMPTY;
+    }
+
+    private static boolean isDoll(ItemStack stack) {
+        return stack.getItem() instanceof DollItem
+                || (stack.getItem() instanceof CustomDollItem
+                && StringUtils.isNotBlank(CustomDollItem.getModelId(stack)));
+    }
+
+    private static ItemStack deployableDoll(ItemStack stack) {
+        if (stack.getItem() instanceof DollItem dollItem) {
+            return DollEntityItem.createItemWithBlockState(dollItem.getBlock().defaultBlockState());
         }
-        DollItem dollItem = (DollItem) dollItemStack.getItem();
-        return DollEntityItem.createItemWithBlockState(dollItem.getBlock().defaultBlockState());
+        return DollEntityItem.createItemWithCustomDollId(CustomDollItem.getModelId(stack));
     }
 
     @Override

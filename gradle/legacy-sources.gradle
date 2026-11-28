@@ -51,14 +51,6 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                     }
                     return
                 }
-                if (preItemDefinitions) exclude "**/ClientItemInfoLoaderMixin.java"
-                filesMatching("**/ClientItemInfoLoaderMixin.java") {
-                    filter { String line -> line
-                        .replace("renderer.item.CuboidItemModelWrapper", "renderer.item.BlockModelWrapper")
-                        .replace("new CuboidItemModelWrapper.Unbaked(", "new BlockModelWrapper.Unbaked(")
-                        .replace(", Optional.empty(), List.of()", ", List.of()")
-                    }
-                }
                 exclude "**/AnimatedRootModel.java"
                 if (geckoFour) {
                     exclude "**/InterpolatingDollEntity.java"
@@ -66,7 +58,7 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                 if ((geckoFour || immediateGeckoFive) && side == "client") {
                         exclude "**/DollBlockRender.java", "**/CustomDollRender.java", "**/DollMachineRender.java", "**/DollEntityRender.java",
                                 "**/DollBlockRenderState.java", "**/DollEntityRenderState.java", "**/CustomDollRenderState.java",
-                                "**/DollBlockSubmission.java", "**/DollEntityItemModel.java", "**/CustomDollItemModel.java",
+                                "**/DollBlockSubmission.java", "**/DollEntityItemModel.java",
                                 "**/*SpecialRenderer.java",
                                 "**/WindChargeRendererMixin.java", "**/CustomHeadLayerMixin.java"
                         if (geckoFour) exclude "**/BlockStateGenerator.java", "**/CuboidItemModelWrapperMixin.java"
@@ -311,7 +303,7 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                                 .replace("var pass = RenderPassInfo.create(this, state, pose, camera, false);", "")
                                 .replace("pass.renderPosed(() -> {", "AnimatedRootModel.withAnimation(this, state, model -> {")
                                 .replace("pass.model().getBone", "model.getBone")
-                                .replace("var roll = bone.frameSnapshot;", "var roll = bone;")
+                                .replace("var tilt = bone.frameSnapshot;", "var tilt = bone;")
                                 .replace(".map(bone -> bone.frameSnapshot)", "")
                                 .replace("clock.getTranslateX()", "clock.getPosX()")
                         }
@@ -356,20 +348,12 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                                 .replace("        MenuScreens.register", "        */ MenuScreens.register")
                         }
                     }
-                    filesMatching("**/JavaDollModels.java") {
-                        filter { String line -> line.replace("SubmitNodeCollector", "MultiBufferSource")
-                                .replace("submitCentered(", "renderCentered(")
-                                .replace("int light, int outline)", "int light, int overlay)")
-                                .replace("model.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, outline)", "model.render(pose, collector, light, overlay)")
-                                .replace("ItemDisplayContext.NONE, client.level", geckoFour ? "ItemDisplayContext.NONE, false, client.level" : "ItemDisplayContext.NONE, client.level")
-                        }
-                    }
                     filesMatching("**/DollPoseStack.java") {
                         filter { String line -> line.replace("Quaternionfc rotation", "Quaternionf rotation").replace("import org.joml.Quaternionfc;", "import org.joml.Quaternionf;") }
                     }
                 }
                 if (preItemDefinitions && side == "client") {
-                    exclude "**/JavaDollModels.java", "**/DollRenderStateDuck.java", "**/EntityRenderStateMixin.java",
+                    exclude "**/DollRenderStateDuck.java", "**/EntityRenderStateMixin.java",
                             "**/EntityRendererMixin.java", "**/LivingEntityRendererMixin.java"
                     filesMatching("**/client/gui/*.java") {
                         filter { String line -> line.replace("net.minecraft.client.renderer.RenderType::guiTextured, ", "") }
@@ -485,24 +469,15 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                             }
                         }
                     } else {
-                        filesMatching("**/CustomDollConfigPackSource.java") {
-                            filter { String line -> translateBeforeComponentsClientPack(line, minecraftVersion) }
-                        }
                         filesMatching("**/compat/DollPackResources.java") {
                             filter { String line ->
                                 if (line.contains("private static PackLocationInfo location(")) return ""
-                                line = line
-                                    .replaceAll(/import net\.minecraft\.server\.packs\.(?:PackLocationInfo|PackSelectionConfig);/, "")
+                                return line
+                                    .replace("import net.minecraft.server.packs.PackLocationInfo;", "")
+                                    .replace("import net.minecraft.network.chat.Component;", "")
+                                    .replace("import net.minecraft.server.packs.repository.PackSource;", "")
                                     .replace("import java.util.Optional;", "")
                                     .replace("super(location(id));", "super(id, true);")
-                                    .replace("readMetaAndCreate(location(id),", "readMetaAndCreate(id, Component.literal(id), required,")
-                                    .replace("new PackSelectionConfig(required, Pack.Position.BOTTOM, required)", "Pack.Position.BOTTOM, PackSource.BUILT_IN")
-                                    .replace("PackLocationInfo location", "String location")
-                                    .replace("Pack.Metadata metadata", "Pack.Info metadata")
-                                if (firstLegacy) {
-                                    line = line.contains(" openFull(") ? "" : line.replace(" openPrimary(", " open(")
-                                }
-                                return line
                             }
                         }
                         if (firstLegacy) {

@@ -79,6 +79,9 @@ public final class ClientDollPackSync {
             }
         } catch (IOException e) {
             sources.forEach(MemoryDollPack::close);
+            if (!selection.packs().containsAll(active.packs())) {
+                deactivate(client);
+            }
             if (ClientPlayNetworking.canSend(DollPackPackets.Request.TYPE)) {
                 download = new Download(offer);
                 ClientPlayNetworking.send(new DollPackPackets.Request(offer.version()));
@@ -186,11 +189,11 @@ public final class ClientDollPackSync {
         return true;
     }
 
-    public static boolean isCurrentSource(String sourceId) {
-        return !sourceId.startsWith(ServerDollPackCache.SOURCE_PREFIX)
-                || (connection != null && Minecraft.getInstance().getConnection() == connection
+    static boolean isCurrentSource(String sourceId) {
+        return sourceId.startsWith(ServerDollPackCache.SOURCE_PREFIX)
+                && connection != null && Minecraft.getInstance().getConnection() == connection
                 && active.packs().stream().anyMatch(info ->
-                        ServerDollPackCache.sourceId(cache.path(info, active.key())).equals(sourceId)));
+                        ServerDollPackCache.sourceId(cache.path(info, active.key())).equals(sourceId));
     }
 
     private record Selection(List<DollPackPackets.PackInfo> packs, byte[] key) {

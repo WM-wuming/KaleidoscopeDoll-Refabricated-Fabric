@@ -1,25 +1,6 @@
-import groovy.json.JsonOutput
-
 def smokeDir = layout.buildDirectory.dir("client-smoke")
 def passed = smokeDir.map { it.file("passed") }
-def metadata = smokeDir.map { it.file("client-smoke-pack.mcmeta") }
-def packFormat = project.clientSmokePackFormat
 loom.runs.client.runDir(rootProject.relativePath(smokeDir.get().dir("run").asFile))
-
-def generateMetadata = tasks.register("generateClientSmokePackMetadata") {
-    inputs.property("packFormat", packFormat)
-    outputs.file(metadata)
-    doLast {
-        def pack = [description: "Client smoke fixture", min_format: packFormat, max_format: packFormat]
-        if (packFormat[0] < 65) {
-            pack.pack_format = packFormat[0]
-            pack.supported_formats = [packFormat[0], packFormat[0]]
-        }
-        def output = metadata.get().asFile
-        output.parentFile.mkdirs()
-        output.setText(JsonOutput.toJson([pack: pack]), "UTF-8")
-    }
-}
 def compileSmoke = tasks.register("compileClientSmoke", JavaCompile) {
     source fileTree("src/clientsmoke/java")
     classpath = sourceSets.client.runtimeClasspath + sourceSets.main.runtimeClasspath
@@ -29,7 +10,6 @@ def compileSmoke = tasks.register("compileClientSmoke", JavaCompile) {
 def smokeJar = tasks.register("clientSmokeJar", Jar) {
     from compileSmoke.flatMap { it.destinationDirectory }
     from "src/clientsmoke/resources"
-    from generateMetadata
     destinationDirectory = smokeDir
     archiveFileName = "client-smoke.jar"
 }
@@ -40,6 +20,13 @@ tasks.named("runClient", JavaExec) {
         java.nio.file.Files.deleteIfExists(marker.toPath())
         systemProperty "fabric.addMods", smokeJar.get().archiveFile.get().asFile.absolutePath
         systemProperty "kaleidoscopedoll.clientSmokeMarker", marker.absolutePath
+        def sponsorPack = providers.gradleProperty("sponsorPackSmoke").orNull
+        if (sponsorPack != null) systemProperty "kaleidoscopedoll.sponsorPackSmoke", file(sponsorPack).absolutePath
+        def syncServer = providers.gradleProperty("serverSyncSmoke").orNull
+        if (syncServer != null) {
+            systemProperty "kaleidoscopedoll.serverSyncSmoke", "true"
+            args "--quickPlayMultiplayer", syncServer, "--username", "DollPackSmoke"
+        }
         args "--width", "480", "--height", "270"
     }
     doLast {

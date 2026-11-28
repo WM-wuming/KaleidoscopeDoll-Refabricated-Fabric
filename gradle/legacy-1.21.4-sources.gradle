@@ -29,7 +29,7 @@ ext.translateLegacyCommonLine = { String line ->
         .replace('registerSqueeze(AnimatableManager.ControllerRegistrar', 'registerSqueeze(GeoAnimatable animatable, AnimatableManager.ControllerRegistrar')
         .replace('registerSqueeze(controllers)', 'registerSqueeze(this, controllers)')
         .replace('new AnimationController<GeoAnimatable>(SQUEEZE,', 'new AnimationController<GeoAnimatable>(animatable, SQUEEZE,')
-        .replace('new AnimationController<DollMachineBlockEntity>(LOTTERY,', 'new AnimationController<DollMachineBlockEntity>(this, LOTTERY,')
+        .replace('new AnimationController<DollMachineBlockEntity>(name,', 'new AnimationController<DollMachineBlockEntity>(this, name,')
         .replace('fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry', 'fuzs.forgeconfigapiport.fabric.api.forge.v4.ForgeConfigRegistry')
         .replace('ConfigRegistry.INSTANCE', 'ForgeConfigRegistry.INSTANCE')
         .replace('import net.minecraft.server.players.NameAndId;', '')

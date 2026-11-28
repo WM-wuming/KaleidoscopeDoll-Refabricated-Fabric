@@ -42,6 +42,7 @@ public class BedrockModel {
      * 模型的 identifier，用于区分不同模型
      */
     protected String identifier;
+    private @Nullable TextureAnimation textureAnimation;
 
     public BedrockModel(InputStream stream) {
         BedrockModelPOJO pojo = BedrockModelUtil.GSON.fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), BedrockModelPOJO.class);
@@ -80,6 +81,10 @@ public class BedrockModel {
         // 材质的长度、宽度
         int texWidth = description.getTextureWidth();
         int texHeight = description.getTextureHeight();
+        textureAnimation = pojo.getTextureAnimation();
+        if (textureAnimation != null && (textureAnimation.width() != texWidth || textureAnimation.height() != texHeight)) {
+            throw new IllegalArgumentException("Doll texture animation does not match its geometry");
+        }
 
         float[] offset = description.getVisibleBoundsOffset();
         float offsetX = offset[0];
@@ -196,6 +201,10 @@ public class BedrockModel {
 
     public String getIdentifier() {
         return identifier;
+    }
+
+    public @Nullable TextureAnimation getTextureAnimation() {
+        return textureAnimation;
     }
 
     protected void setRotationAngle(BedrockPart modelRenderer, float x, float y, float z) {

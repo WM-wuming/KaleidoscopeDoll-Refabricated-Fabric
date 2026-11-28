@@ -12,6 +12,14 @@ public class BedrockModelPOJO {
     @Nullable
     private GeometryModel[] geometryModels;
 
+    @SerializedName("kaleidoscope_doll:texture_animation")
+    @Nullable
+    private TextureAnimation textureAnimation;
+
+    public @Nullable TextureAnimation getTextureAnimation() {
+        return textureAnimation;
+    }
+
     public String getFormatVersion() {
         return formatVersion;
     }

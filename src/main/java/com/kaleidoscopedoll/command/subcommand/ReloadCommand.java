@@ -8,7 +8,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 
 import java.io.IOException;
 
@@ -24,14 +23,12 @@ public class ReloadCommand {
     private static int reload(CommandContext<CommandSourceStack> context) {
         try {
             ServerCustomDollLoader.init();
-            // 向所有的客户端发送同步信息
-            for (ServerPlayer player : context.getSource().getServer().getPlayerList().getPlayers()) {
-                EnterServerEvent.sync(player);
-            }
+            EnterServerEvent.syncAll(context.getSource().getServer());
             context.getSource().sendSuccess(() -> Component.translatable("message.kaleidoscope_doll.reload_sucess"), true);
         } catch (IOException e) {
             KaleidoscopeDoll.LOGGER.error("Failed to reload custom dolls", e);
             context.getSource().sendFailure(Component.literal(e.getLocalizedMessage()));
+            return 0;
         }
         return Command.SINGLE_SUCCESS;
     }

@@ -4,57 +4,38 @@ import com.kaleidoscopedoll.compat.DollPackResources;
 import com.kaleidoscopedoll.data.custom.TransferableDollPack;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.util.HashSet;
 import java.util.Set;
 
 final class MemoryDollPack extends DollPackResources {
     private static final String ASSETS = "assets/";
     private final ZipFile zip;
-    private final boolean ownsZip;
 
-    private MemoryDollPack(String id, ZipFile zip, boolean ownsZip) {
+    private MemoryDollPack(String id, ZipFile zip) {
         super(id);
         this.zip = zip;
-        this.ownsZip = ownsZip;
     }
 
     static MemoryDollPack open(String id, byte[] bytes) throws IOException {
         var zip = openZip(bytes);
-        boolean compatible = false;
+        boolean valid = false;
         try {
-            TransferableDollPack.validate(zip.getEntries(), zip::getEntry, zip::getInputStream);
-            var pack = createPack(id, () -> new MemoryDollPack(id, zip, false), false);
-            compatible = pack != null && pack.getCompatibility().isCompatible();
-            if (!compatible) {
-                throw new IOException("Incompatible server doll config format");
-            }
-            return new MemoryDollPack(id, zip, true);
+            TransferableDollPack.validate(zip.getEntries(), zip::getInputStream);
+            var result = new MemoryDollPack(id, zip);
+            valid = true;
+            return result;
         } catch (RuntimeException e) {
             throw new IOException("Invalid server doll ZIP", e);
         } finally {
-            if (!compatible) {
+            if (!valid) {
                 ZipFile.closeQuietly(zip);
             }
-        }
-    }
-
-    static Pack localConfig(String id, byte[] bytes) throws IOException {
-        try (var validated = open(id, bytes)) {
-            return createPack(id, () -> {
-                try {
-                    return new MemoryDollPack(id, openZip(bytes), true);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }, true);
         }
     }
 
@@ -114,8 +95,6 @@ final class MemoryDollPack extends DollPackResources {
 
     @Override
     public void close() {
-        if (ownsZip) {
-            ZipFile.closeQuietly(zip);
-        }
+        ZipFile.closeQuietly(zip);
     }
 }

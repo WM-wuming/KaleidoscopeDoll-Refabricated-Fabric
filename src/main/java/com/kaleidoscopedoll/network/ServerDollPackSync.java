@@ -2,8 +2,7 @@ package com.kaleidoscopedoll.network;
 
 import com.kaleidoscopedoll.KaleidoscopeDoll;
 import com.kaleidoscopedoll.config.GeneralConfig;
-import com.kaleidoscopedoll.data.custom.CustomDollConfigPacks;
-import com.kaleidoscopedoll.data.custom.FolderDollPack;
+import com.kaleidoscopedoll.data.custom.DollPack;
 import com.kaleidoscopedoll.data.custom.TransferableDollPack;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -13,7 +12,6 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.players.NameAndId;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -24,7 +22,6 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipFile;
 
 public final class ServerDollPackSync {
     private static final int CHUNKS_PER_TICK = 2;
@@ -55,59 +52,38 @@ public final class ServerDollPackSync {
         });
     }
 
-    public static void refresh(Path directory) throws IOException {
-        var loaded = new ArrayList<Archive>();
-        int remaining = GeneralConfig.SERVER_DOLL_MAX_TOTAL_MIB.get() * DollPackPackets.BYTES_PER_MIB;
-        int maxPacks = GeneralConfig.SERVER_DOLL_MAX_PACK_COUNT.get();
-        try (var paths = Files.list(directory)) {
-            for (var path : paths.sorted().toList()) {
-                if (loaded.size() == maxPacks || remaining == 0) break;
-                try {
-                    byte[] bytes = FolderDollPack.isPack(path) ? readFolder(path, remaining)
-                            : CustomDollConfigPacks.isArchive(path) ? readZip(path, remaining) : null;
-                    if (bytes == null) continue;
-                    loaded.add(new Archive(DollPackPackets.PackInfo.of(bytes), bytes));
-                    remaining -= bytes.length;
-                } catch (IOException e) {
-                    KaleidoscopeDoll.LOGGER.warn("Cannot offer custom doll pack {} to clients: {}", path, e.getMessage());
-                }
-            }
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
-        byte[] key = NO_KEY;
-        if (!loaded.isEmpty() && GeneralConfig.ENCRYPT_SERVER_DOLL_PACKS.get()) {
+    public static final class Preparation {
+        private final List<Archive> loaded = new ArrayList<>();
+        private final int maxPacks = GeneralConfig.SERVER_DOLL_MAX_PACK_COUNT.get();
+        private int remaining = GeneralConfig.SERVER_DOLL_MAX_TOTAL_MIB.get() * DollPackPackets.BYTES_PER_MIB;
+
+        public void add(Path source, DollPack pack) {
+            if (loaded.size() == maxPacks || remaining == 0) return;
             try {
-                key = serverKey(directory.resolveSibling("server-doll-sync.key"));
-                for (int i = 0; i < loaded.size(); i++) {
-                    var archive = loaded.get(i);
-                    loaded.set(i, new Archive(archive.info(), DollPackEncryption.seal(archive.data(), key)));
-                }
+                byte[] bytes = pack.archive(remaining);
+                TransferableDollPack.validate(bytes);
+                loaded.add(new Archive(DollPackPackets.PackInfo.of(bytes), bytes));
+                remaining -= bytes.length;
             } catch (IOException e) {
-                snapshot = new Snapshot(List.of(), NO_KEY);
-                KaleidoscopeDoll.LOGGER.error("Server doll sync is unavailable because encryption failed", e);
-                return;
+                KaleidoscopeDoll.LOGGER.warn("Cannot offer custom doll pack {} to clients: {}", source, e.getMessage());
             }
         }
-        snapshot = new Snapshot(List.copyOf(loaded), key);
-    }
-
-    private static byte[] readFolder(Path path, int remaining) throws IOException {
-        byte[] bytes = FolderDollPack.read(path).archive(remaining);
-        TransferableDollPack.validate(bytes);
-        return bytes;
-    }
-
-    private static byte[] readZip(Path path, int remaining) throws IOException {
-        try (var zip = new ZipFile(path.toFile())) {
-            if (!CustomDollConfigPacks.hasJavaModels(zip)) return null;
-            if (Files.size(path) > remaining) throw new IOException("Server doll ZIP transfer limit exceeded");
-            TransferableDollPack.validate(zip);
-            try (var input = Files.newInputStream(path)) {
-                byte[] bytes = input.readNBytes(remaining + 1);
-                if (bytes.length == 0 || bytes.length > remaining) throw new IOException("Invalid server doll ZIP size");
-                return bytes;
+        public void publish(Path directory) {
+            byte[] key = NO_KEY;
+            if (!loaded.isEmpty() && GeneralConfig.ENCRYPT_SERVER_DOLL_PACKS.get()) {
+                try {
+                    key = serverKey(directory.resolveSibling("server-doll-sync.key"));
+                    for (int i = 0; i < loaded.size(); i++) {
+                        var archive = loaded.get(i);
+                        loaded.set(i, new Archive(archive.info(), DollPackEncryption.seal(archive.data(), key)));
+                    }
+                } catch (IOException e) {
+                    snapshot = new Snapshot(List.of(), NO_KEY);
+                    KaleidoscopeDoll.LOGGER.error("Server doll sync is unavailable because encryption failed", e);
+                    return;
+                }
             }
+            snapshot = new Snapshot(List.copyOf(loaded), key);
         }
     }
 

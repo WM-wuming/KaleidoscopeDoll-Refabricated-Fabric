@@ -19,7 +19,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,15 +30,20 @@ import java.util.Collections;
 import java.util.List;
 
 public class DollMachineBlockEntity extends BlockEntity implements GeoBlockEntity {
+    public static final int SINGLE_TICKS = 60;
+    public static final int BATCH_TICKS = 72;
     private static final String NBT_KEY_TIER = "Tier";
+    private static final String NBT_KEY_PENDING_DRAWS = "PendingDraws";
     private static final String NBT_KEY_AVAILABLE_DOLLS = "AvailableDolls";
     private static final Codec<List<Identifier>> DOLL_LIST_CODEC = Identifier.CODEC.listOf();
     private static final String LOTTERY = "lottery";
+    private static final String BATCH = "batch_lottery";
     private static final RawAnimation LOTTERY_ANIMATION = RawAnimation.begin().thenPlay("animation.doll_machine.lottery");
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private final Int2ObjectMap<List<Identifier>> availableDolls = new Int2ObjectOpenHashMap<>();
     private int tier = 0;
+    private int pendingDraws;
 
     public DollMachineBlockEntity(BlockEntityType<?> entityType, BlockPos pos, BlockState state) {
         super(entityType, pos, state);
@@ -51,8 +55,13 @@ public class DollMachineBlockEntity extends BlockEntity implements GeoBlockEntit
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<DollMachineBlockEntity>(LOTTERY, 0, state -> PlayState.STOP)
-                .triggerableAnim(LOTTERY, LOTTERY_ANIMATION));
+        controllers.add(lotteryController(LOTTERY, 1), lotteryController(BATCH, (double) SINGLE_TICKS / BATCH_TICKS));
+    }
+
+    private AnimationController<DollMachineBlockEntity> lotteryController(String name, double speed) {
+        return new AnimationController<DollMachineBlockEntity>(name, 0, state -> PlayState.STOP)
+                .setAnimationSpeed(speed)
+                .triggerableAnim(LOTTERY, LOTTERY_ANIMATION);
     }
 
     @Override
@@ -60,42 +69,51 @@ public class DollMachineBlockEntity extends BlockEntity implements GeoBlockEntit
         return animationCache;
     }
 
-    public void playLotteryAnimation() {
-        this.triggerAnim(LOTTERY, LOTTERY);
+    public void playLotteryAnimation(boolean batch) {
+        this.triggerAnim(batch ? BATCH : LOTTERY, LOTTERY);
     }
 
-    public void onTokensClicked(ItemStack itemStack, Level level) {
-        if (itemStack.is(TagItem.TIER_0_MACHINE_TOKENS)) {
-            tier = 0;
-        } else if (itemStack.is(TagItem.TIER_1_MACHINE_TOKENS)) {
-            tier = 1;
-        } else if (itemStack.is(TagItem.TIER_2_MACHINE_TOKENS)) {
-            tier = 2;
+    public boolean startLottery(ItemStack tokens, int draws) {
+        int tokenTier = tokens.is(TagItem.TIER_0_MACHINE_TOKENS) ? 0
+                : tokens.is(TagItem.TIER_1_MACHINE_TOKENS) ? 1
+                : tokens.is(TagItem.TIER_2_MACHINE_TOKENS) ? 2 : 0;
+        if (prizePool(tokenTier).isEmpty()) {
+            return false;
         }
+        tier = tokenTier;
+        pendingDraws = draws;
+        tokens.shrink(draws);
+        setChanged();
+        return true;
+    }
+
+    private List<Identifier> prizePool(int tier) {
         List<Identifier> dolls = availableDolls.get(tier);
         if (dolls == null || dolls.isEmpty()) {
             TagKey<Item> dollTag = switch (tier) {
-                case 0 -> TagItem.TIER_0_DOLLS;
                 case 1 -> TagItem.TIER_1_DOLLS;
                 case 2 -> TagItem.TIER_2_DOLLS;
-                default -> null;
+                default -> TagItem.TIER_0_DOLLS;
             };
-            if (dollTag != null) {
-                availableDolls.put(tier, shuffleDolls(dollTag));
-            }
+            dolls = shuffleDolls(dollTag);
+            availableDolls.put(tier, dolls);
         }
-        itemStack.shrink(1);
-        this.setChanged();
+        return dolls;
     }
 
-    public ItemStack onFinishLottery() {
-        List<Identifier> dolls = availableDolls.get(tier);
-        if (dolls == null || dolls.isEmpty()) {
-            return ItemStack.EMPTY;
+    public List<ItemStack> finishLottery() {
+        // Old worlds may have an in-progress single draw without a saved count.
+        int draws = Math.max(1, pendingDraws);
+        pendingDraws = 0;
+        List<ItemStack> prizes = new ArrayList<>();
+        for (int i = 0; i < draws; i++) {
+            List<Identifier> dolls = prizePool(tier);
+            if (dolls.isEmpty()) break;
+            Item item = BuiltInRegistries.ITEM.getValue(dolls.removeLast());
+            if (item != null) prizes.add(new ItemStack(item));
         }
-        Item item = BuiltInRegistries.ITEM.getValue(dolls.removeLast());
-        this.setChanged();
-        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+        setChanged();
+        return prizes;
     }
 
     private static List<Identifier> shuffleDolls(TagKey<Item> tagKey) {
@@ -111,6 +129,7 @@ public class DollMachineBlockEntity extends BlockEntity implements GeoBlockEntit
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt(NBT_KEY_TIER, tier);
+        output.putInt(NBT_KEY_PENDING_DRAWS, pendingDraws);
         for (int i = 0; i < 3; i++) {
             List<Identifier> dolls = availableDolls.get(i);
             // Saved pools are ordered from the next prize onward.
@@ -122,6 +141,7 @@ public class DollMachineBlockEntity extends BlockEntity implements GeoBlockEntit
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         tier = input.getIntOr(NBT_KEY_TIER, 0);
+        pendingDraws = input.getIntOr(NBT_KEY_PENDING_DRAWS, 0);
         availableDolls.clear();
         for (int i = 0; i < 3; i++) {
             List<Identifier> dolls = input.read(NBT_KEY_AVAILABLE_DOLLS + i, DOLL_LIST_CODEC).orElse(List.of());

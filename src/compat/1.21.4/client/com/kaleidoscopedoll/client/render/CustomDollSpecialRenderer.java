@@ -4,10 +4,8 @@ import com.kaleidoscopedoll.item.CustomDollItem;
 import com.kaleidoscopedoll.render.LegacyDollRender;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -22,15 +20,7 @@ public class CustomDollSpecialRenderer implements SpecialModelRenderer<ItemStack
     public void render(ItemStack stack, ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay, boolean hasFoil) {
         if (stack == null || stack.isEmpty()) return;
-        ItemStack display = JavaDollModels.withDollModel(stack);
-        if (stack == display) {
-            LegacyDollRender.bedrock(CustomDollItem.getModelId(stack), pose, buffers, light, overlay);
-            return;
-        }
-        Minecraft minecraft = Minecraft.getInstance();
-        var model = new ItemStackRenderState();
-        minecraft.getItemModelResolver().updateForTopItem(model, display, ItemDisplayContext.NONE, false, minecraft.level, null, 0);
-        JavaDollModels.renderCentered(model, pose, buffers, light, overlay);
+        LegacyDollRender.bedrock(CustomDollItem.getModelId(stack), pose, buffers, light, overlay);
     }
 
     public record Unbaked() implements SpecialModelRenderer.Unbaked {

@@ -15,7 +15,6 @@ public class DollEntityRenderState extends EntityRenderState {
     public float pitch;
 
     public String customDollId = "";
-    public final ItemStackRenderState javaDollModel = new ItemStackRenderState();
     public ItemStack holdItem = ItemStack.EMPTY;
     public final ItemStackRenderState holdItemState = new ItemStackRenderState();
     public final Vector3f itemTranslation = new Vector3f();

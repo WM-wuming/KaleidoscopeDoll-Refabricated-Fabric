@@ -1,6 +1,5 @@
 package com.kaleidoscopedoll.render;
 
-import com.kaleidoscopedoll.client.render.JavaDollModels;
 import com.kaleidoscopedoll.entity.DollEntity;
 import com.kaleidoscopedoll.init.ModBlocks;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -29,7 +28,6 @@ public class DollEntityRender extends EntityRenderer<DollEntity, DollEntityRende
     public static final class State extends EntityRenderState {
         DollEntity doll;
         float partialTick;
-        final ItemStackRenderState javaModel = new ItemStackRenderState();
         final ItemStackRenderState held = new ItemStackRenderState();
     }
 
@@ -43,7 +41,6 @@ public class DollEntityRender extends EntityRenderer<DollEntity, DollEntityRende
         super.extractRenderState(doll, state, partialTick);
         state.doll = doll;
         state.partialTick = partialTick;
-        JavaDollModels.extractWorldModel(state.javaModel, doll.getCustomDollId());
         items.updateForNonLiving(state.held, doll.getHoldItem(), ItemDisplayContext.GROUND, doll);
     }
 
@@ -63,9 +60,7 @@ public class DollEntityRender extends EntityRenderer<DollEntity, DollEntityRende
         var block = doll.getDisplayBlockState();
         String customId = doll.getCustomDollId();
         int overlay = OverlayTexture.NO_OVERLAY;
-        if (!state.javaModel.isEmpty()) {
-            JavaDollModels.renderCentered(state.javaModel, pose, buffers, light, overlay);
-        } else if (StringUtils.isNotBlank(customId)) {
+        if (StringUtils.isNotBlank(customId)) {
             LegacyDollRender.bedrock(customId, pose, buffers, light, overlay);
         } else if (!block.isAir()) {
             LegacyDollRender.block(block, pose, buffers, light, overlay);

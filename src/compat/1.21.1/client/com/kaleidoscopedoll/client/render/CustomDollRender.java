@@ -7,7 +7,6 @@ import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 public class CustomDollRender implements BlockEntityRenderer<CustomDollBlockEntity> {
@@ -23,9 +22,7 @@ public class CustomDollRender implements BlockEntityRenderer<CustomDollBlockEnti
         animation.applyRoot(pose, 0.5);
         var facing = doll.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         pose.rotateAround(Axis.YN.rotationDegrees(facing.toYRot() + 180), 0.5f, 0, 0.5f);
-        if (!JavaDollModels.render(doll.getModelId(), ItemDisplayContext.NONE, pose, buffers, light, overlay)) {
-            LegacyDollRender.bedrock(doll.getModelId(), pose, buffers, light, overlay);
-        }
+        LegacyDollRender.bedrock(doll.getModelId(), pose, buffers, light, overlay);
         pose.popPose();
     }
 }

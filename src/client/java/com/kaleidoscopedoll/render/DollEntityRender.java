@@ -6,7 +6,6 @@ import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.kaleidoscopedoll.client.bedrock.BedrockModel;
 import com.kaleidoscopedoll.client.custom.CustomDollLoader;
-import com.kaleidoscopedoll.client.render.JavaDollModels;
 import com.kaleidoscopedoll.client.resources.CustomDollReloadListener;
 import com.kaleidoscopedoll.entity.DollEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -65,7 +64,6 @@ public class DollEntityRender extends GeoEntityRenderer<DollEntity, DollEntityRe
         state.pitch = Mth.rotLerp(partialTick, entity.xRotO, entity.getXRot());
 
         state.customDollId = entity.getCustomDollId();
-        JavaDollModels.extractWorldModel(state.javaDollModel, state.customDollId);
         state.holdItem = entity.getHoldItem();
         state.itemTranslation.set(entity.getItemTranslation());
         state.itemScale.set(entity.getItemScale());
@@ -104,9 +102,7 @@ public class DollEntityRender extends GeoEntityRenderer<DollEntity, DollEntityRe
         // 渲染本体
         // 玩偶方块的 RenderShape 是 INVISIBLE（由方块实体渲染器负责绘制），
         // 这里不能按 RenderShape.MODEL 过滤，否则实体玩偶会因方块形状被跳过而不可见
-        if (!state.javaDollModel.isEmpty()) {
-            JavaDollModels.submitCentered(state.javaDollModel, poseStack, submitNodeCollector, state.lightCoords, state.outlineColor);
-        } else if (StringUtils.isNotBlank(state.customDollId)) {
+        if (StringUtils.isNotBlank(state.customDollId)) {
             renderCustom(state.customDollId, poseStack, submitNodeCollector, state.lightCoords);
         } else if (!blockState.isAir()) {
             DollBlockSubmission.submit(submitNodeCollector, poseStack, state.movingBlockRenderState, state.outlineColor);

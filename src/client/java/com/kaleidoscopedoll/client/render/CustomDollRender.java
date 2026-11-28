@@ -38,22 +38,10 @@ public class CustomDollRender extends GeoBlockRenderer<CustomDollBlockEntity, Cu
         super.extractRenderState(doll, state, partialTicks, cameraPosition, breakProgress);
         state.modelId = doll.getModelId();
         state.facing = doll.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        JavaDollModels.extractWorldModel(state.javaModel, state.modelId);
     }
 
     @Override
     public void submit(CustomDollRenderState state, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera) {
-        if (!state.javaModel.isEmpty()) {
-            poseStack.pushPose();
-            AnimatedRootModel.apply(this, state, poseStack, camera, 0.5);
-            poseStack.translate(0.5, 0, 0.5);
-            DollPoseStack.rotate(poseStack, Axis.YN.rotationDegrees(state.facing.toYRot() + 180));
-            poseStack.translate(-0.5, 0, -0.5);
-            JavaDollModels.submitCentered(state.javaModel, poseStack, submitNodeCollector, state.lightCoords, 0);
-            poseStack.popPose();
-            return;
-        }
-
         BedrockModel model;
         Identifier texture;
 

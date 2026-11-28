@@ -3,7 +3,6 @@ package com.kaleidoscopedoll.render;
 import com.kaleidoscopedoll.compat.DollPoseStack;
 import com.kaleidoscopedoll.client.bedrock.BedrockModel;
 import com.kaleidoscopedoll.client.custom.CustomDollLoader;
-import com.kaleidoscopedoll.client.render.JavaDollModels;
 import com.kaleidoscopedoll.client.resources.CustomDollReloadListener;
 import com.kaleidoscopedoll.init.ModItems;
 import com.kaleidoscopedoll.item.CustomDollItem;
@@ -74,13 +73,8 @@ public class DollEntitySpecialRenderer implements SpecialModelRenderer<ItemStack
         }
 
         if (argument.is(ModItems.CUSTOM_DOLL)) {
-            ItemStack display = JavaDollModels.withDollModel(argument);
-            if (display == argument) {
-                // Bedrock models already have their own transform.
-                renderCustomModel(CustomDollItem.getModelId(argument), poseStack, submitNodeCollector, lightCoords);
-                return;
-            }
-            argument = display;
+            renderCustomModel(CustomDollItem.getModelId(argument), poseStack, submitNodeCollector, lightCoords);
+            return;
         }
 
         ItemModelResolver itemModelResolver = Minecraft.getInstance().getItemModelResolver();

@@ -6,7 +6,6 @@ import com.kaleidoscopedoll.client.custom.ClientDollPackSync;
 import com.kaleidoscopedoll.client.custom.CustomDollLoader;
 import com.kaleidoscopedoll.client.gui.ComputerMenuScreen;
 import com.kaleidoscopedoll.client.gui.TweaksToolScreen;
-import com.kaleidoscopedoll.client.render.CustomDollItemModel;
 import com.kaleidoscopedoll.client.render.CustomDollRender;
 import com.kaleidoscopedoll.client.render.CustomDollSpecialRenderer;
 import com.kaleidoscopedoll.client.resources.CustomDollReloadListener;
@@ -25,6 +24,7 @@ import com.kaleidoscopedoll.render.DollEntitySpecialRenderer;
 import com.kaleidoscopedoll.render.DollMachineRender;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
@@ -53,6 +53,7 @@ public class KaleidoscopeDollClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientDollPackSync.register();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> CustomDollLoader.tickTextures());
         EntityRendererRegistry.register(ModEntities.DOLL, DollEntityRender::new);
         BlockEntityRendererRegistry.register(ModBlocks.CUSTOM_DOLL_BE, CustomDollRender::new);
         BlockEntityRendererRegistry.register(ModBlocks.DOLL_BE, DollBlockRender::new);
@@ -71,7 +72,7 @@ public class KaleidoscopeDollClient implements ClientModInitializer {
                 if (DollEntityItemModel.ID.equals(context.itemId())) {
                     return new DollEntityItemModel(model);
                 }
-                return CustomDollItemModel.ID.equals(context.itemId()) ? new CustomDollItemModel(model) : model;
+                return model;
             });
         });
 

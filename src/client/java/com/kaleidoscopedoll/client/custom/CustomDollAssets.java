@@ -17,7 +17,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 final class CustomDollAssets {
     private static final TypeToken<Map<String, String>> LANGUAGE_TYPE = new TypeToken<>() {
@@ -26,13 +25,14 @@ final class CustomDollAssets {
     final Map<String, BedrockModel> models = new HashMap<>();
     final Map<String, Map<String, String>> languages = new HashMap<>();
     final Map<String, Identifier> textures = new HashMap<>();
+    private final Map<String, AnimatedTexture> animatedTextures = new HashMap<>();
 
     void read(Kind kind, String name, InputStream stream) throws IOException {
         switch (kind) {
             case MODEL -> {
                 BedrockModel model = new BedrockModel(stream);
-                if (model.getIdentifier() == null) {
-                    throw new JsonParseException("Missing model identifier");
+                if (!name.equals(model.getIdentifier())) {
+                    throw new JsonParseException("Model identifier does not match " + name);
                 }
                 models.put(model.getIdentifier(), model);
             }
@@ -48,37 +48,54 @@ final class CustomDollAssets {
             case TEXTURE -> {
                 Identifier id = Identifier.fromNamespaceAndPath(KaleidoscopeDoll.MOD_ID, "custom/" + Md5Utils.md5Hex(name));
                 NativeImage image = NativeImage.read(stream);
+                AnimatedDollTexture animation = null;
+                var model = models.get(name);
+                if (model != null && model.getTextureAnimation() != null) {
+                    try {
+                        animation = new AnimatedDollTexture(image, model.getTextureAnimation());
+                        image = animation.firstImage();
+                    } catch (IOException | RuntimeException e) {
+                        image.close();
+                        throw e;
+                    }
+                }
                 DynamicTexture texture = new DynamicTexture(() -> "custom_doll_" + name, image);
                 Minecraft.getInstance().getTextureManager().register(id, texture);
                 textures.put(name, id);
+                var previous = animatedTextures.remove(name);
+                if (previous != null) previous.animation().close();
+                if (animation != null) animatedTextures.put(name, new AnimatedTexture(animation, texture));
             }
         }
     }
 
-    void putAll(CustomDollAssets other) {
-        models.putAll(other.models);
-        other.languages.forEach((key, value) -> languages.computeIfAbsent(key, ignored -> new HashMap<>()).putAll(value));
-        textures.putAll(other.textures);
+    void tickTextures() {
+        animatedTextures.values().forEach(entry -> entry.animation().tick(entry.texture()));
+    }
+
+    void closeAnimations() {
+        animatedTextures.values().forEach(entry -> entry.animation().close());
+        animatedTextures.clear();
+    }
+
+    private record AnimatedTexture(AnimatedDollTexture animation, DynamicTexture texture) {
     }
 
     enum Kind {
-        MODEL("models", ".json", false),
-        LANGUAGE("lang", ".json", false),
-        TEXTURE("textures", ".png", true);
+        MODEL("models", ".json"),
+        LANGUAGE("lang", ".json"),
+        TEXTURE("textures", ".png");
 
         final String directory;
         final String extension;
-        final Pattern zipPath;
 
-        Kind(String directory, String extension, boolean nestedZipEntries) {
+        Kind(String directory, String extension) {
             this.directory = directory;
             this.extension = extension;
-            this.zipPath = Pattern.compile("^(?:[^/]+/)?" + directory + "/"
-                    + (nestedZipEntries ? ".+" : "[^/]+") + Pattern.quote(extension) + "$");
         }
 
-        String assetName(String path, int start) {
-            return path.substring(start, path.length() - extension.length());
+        String assetName(String path) {
+            return path.substring(path.lastIndexOf('/') + 1, path.length() - extension.length());
         }
     }
 }

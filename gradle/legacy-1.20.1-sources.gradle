@@ -67,26 +67,6 @@ ext.translateBeforeComponentsLine = { String line, String version ->
         .replace('ClientPlayNetworking.', 'LegacyClientNetwork.')
 }
 
-ext.translateBeforeComponentsClientPack = { String line, String version ->
-    line = line
-        .replaceAll(/import net\.minecraft\.server\.packs\.(?:PackLocationInfo|PackSelectionConfig);/, '')
-        .replace('import java.util.Optional;', '')
-        .replaceAll(/^\s*private static final PackSelectionConfig SELECTION = .+;$/, '')
-        .replaceAll(/^\s*var location = new PackLocationInfo.+;$/, '')
-        .replace('return Pack.readMetaAndCreate(location, new FilePackResources.FileResourcesSupplier(path), PackType.CLIENT_RESOURCES, SELECTION);',
-                'return Pack.readMetaAndCreate(id, Component.literal(id), false, key -> new FilePackResources(key, path.toFile(), true), PackType.CLIENT_RESOURCES, Pack.Position.BOTTOM, PackSource.BUILT_IN);')
-        .replace('var info = new PackLocationInfo("kaleidoscope_doll/custom/" + name, Component.literal(name),', 'String id = "kaleidoscope_doll/custom/" + name;')
-        .replace('PackSource.BUILT_IN, Optional.empty());', '')
-        .replace('Pack pack = Pack.readMetaAndCreate(info, new FilePackResources.FileResourcesSupplier(path), PackType.CLIENT_RESOURCES, SELECTION);',
-                'Pack.ResourcesSupplier resources = key -> new FilePackResources(key, path.toFile(), true);\n        Pack.Info info = Pack.readPackInfo(id, resources);\n        Pack pack = info == null ? null : Pack.create(id, Component.literal(name), true, resources, info, PackType.CLIENT_RESOURCES, Pack.Position.BOTTOM, true, PackSource.BUILT_IN);')
-    if (version != "1.20.1") {
-        line = line.replace('key -> new FilePackResources(key, path.toFile(), true)', 'new FilePackResources.FileResourcesSupplier(path, true)')
-            .replace('Pack.readPackInfo(id, resources)', 'Pack.readPackInfo(id, resources, net.minecraft.SharedConstants.getCurrentVersion().getPackVersion(PackType.CLIENT_RESOURCES))')
-            .replace('resources, info, PackType.CLIENT_RESOURCES, Pack.Position.BOTTOM', 'resources, info, Pack.Position.BOTTOM')
-    }
-    return line
-}
-
 ext.translateBeforeComponentsBlockUse = { String line, String version ->
     if (version != "1.20.4") {
         line = line.replace('getCloneItemStack(LevelReader level,', 'getCloneItemStack(net.minecraft.world.level.BlockGetter level,')

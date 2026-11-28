@@ -2,13 +2,9 @@ package com.kaleidoscopedoll.data.custom;
 
 import com.kaleidoscopedoll.KaleidoscopeDoll;
 import com.kaleidoscopedoll.network.ServerDollPackSync;
-import com.google.common.collect.Sets;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.GsonHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -20,86 +16,93 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
-import java.util.zip.ZipFile;
 
 public class ServerCustomDollLoader {
     private static final Path ROOT = CustomDollConfigPacks.ROOT;
-    private static final String DIRECTORY_MODELS_NAME = "models";
-    /**
-     * zip 文件有两种情况，一直是直接下面就是 models 和 lang 文件夹
-     * 另一种是有一个顶层文件夹，下面才是 models 和 lang 文件夹
-     * 我们需要同时考虑这两种情况
-     */
-    private static final Pattern ZIP_MODELS_PATTERN = Pattern.compile("^(?:[^/]+/)?models/[^/]+\\.json$");
+    private static volatile Snapshot snapshot = new Snapshot(new LinkedHashSet<>(), Map.of(), new DropSnapshot(Map.of()));
 
-    private static final String JSON = ".json";
-
-    /**
-     * 缓存数据
-     */
-    private static final Set<String> MODELS = Sets.newLinkedHashSet();
-    private static volatile DropSnapshot drops = new DropSnapshot(Map.of());
-
-    public static void init() throws IOException {
-        if (!Files.isDirectory(ROOT)) {
-            Files.createDirectories(ROOT);
-        }
-
-        MODELS.clear();
-        var loadedDrops = new HashMap<String, FolderDollPack.Drop>();
-
-        try (Stream<Path> pathStream = Files.walk(ROOT, 1)) {
-            pathStream.filter(p -> !p.equals(ROOT)).sorted().forEach(path -> {
-                // 文件夹
-                if (Files.isDirectory(path)) {
-                    if (FolderDollPack.isPack(path)) {
-                        loadFolderPack(path, loadedDrops);
-                    } else {
-                        loadFromDirectory(path);
-                    }
-                    return;
-                }
-
-                // zip 文件
-                if (CustomDollConfigPacks.isArchive(path)) {
-                    ServerCustomDollLoader.loadFromZip(path);
-                }
-            });
-        }
-
-        // 最后把内部数据包读取的数据存入
-        ServerCustomDollResourceLoader.putAll(MODELS);
-        drops = new DropSnapshot(Map.copyOf(loadedDrops));
-        ServerDollPackSync.refresh(ROOT);
+    public static synchronized void init() throws IOException {
+        prepare(DollPackState.readDisabled()).publish();
     }
 
-    private static void loadFolderPack(Path path, Map<String, FolderDollPack.Drop> loadedDrops) {
-        try {
-            var pack = FolderDollPack.read(path);
-            for (String id : pack.models()) {
-                MODELS.add(id);
-                var drop = pack.drop(id);
-                if (drop != null) {
-                    loadedDrops.put(id, drop);
-                } else {
-                    loadedDrops.remove(id);
+    public static synchronized boolean setPackEnabled(String id, boolean enabled) throws IOException {
+        var current = snapshot.packs().get(id);
+        if (current == null || current.enabled() == enabled) return false;
+
+        var disabled = new HashSet<>(DollPackState.readDisabled());
+        if (enabled) disabled.remove(id);
+        else disabled.add(id);
+
+        var prepared = prepare(disabled);
+        if (!prepared.snapshot().packs().containsKey(id)) return false;
+        DollPackState.saveDisabled(disabled);
+        prepared.publish();
+        return true;
+    }
+
+    private static Prepared prepare(Set<String> disabled) throws IOException {
+        Files.createDirectories(ROOT);
+        var models = new LinkedHashSet<String>();
+        var packs = new LinkedHashMap<String, PackStatus>();
+        var loadedDrops = new HashMap<String, DollPack.Drop>();
+        var sync = new ServerDollPackSync.Preparation();
+        try (var paths = Files.list(ROOT)) {
+            for (Path path : paths.filter(DollPack::isCandidate).sorted().toList()) {
+                try (var pack = DollPack.open(path)) {
+                    if (pack.models().isEmpty()) continue;
+                    String packId = path.getFileName().toString();
+                    boolean enabled = !disabled.contains(packId);
+                    packs.put(packId, new PackStatus(pack.metadata(), enabled));
+                    if (!enabled) continue;
+                    KaleidoscopeDoll.LOGGER.debug("Loading doll pack {} from {}", pack.metadata().name(), path);
+                    for (String id : pack.models()) {
+                        models.add(id);
+                        var drop = pack.drop(id);
+                        if (drop != null) {
+                            loadedDrops.put(id, drop);
+                        } else {
+                            loadedDrops.remove(id);
+                        }
+                    }
+                    sync.add(path, pack);
+                } catch (IOException | UncheckedIOException e) {
+                    KaleidoscopeDoll.LOGGER.warn("Skipping custom doll pack {}: {}", path, e.getMessage());
                 }
             }
-        } catch (IOException e) {
-            KaleidoscopeDoll.LOGGER.warn("Failed to read custom doll folder {}", path, e);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+        return new Prepared(new Snapshot(models, Collections.unmodifiableMap(packs),
+                new DropSnapshot(Map.copyOf(loadedDrops))), sync);
+    }
+
+    public static Map<String, PackStatus> getPacks() {
+        return snapshot.packs();
+    }
+
+    public record PackStatus(DollPack.Metadata metadata, boolean enabled) {
+    }
+
+    private record Snapshot(Set<String> models, Map<String, PackStatus> packs, DropSnapshot drops) {
+    }
+
+    private record Prepared(Snapshot snapshot, ServerDollPackSync.Preparation sync) {
+        void publish() {
+            sync.publish(ROOT);
+            ServerCustomDollLoader.snapshot = snapshot;
         }
     }
 
@@ -125,7 +128,7 @@ public class ServerCustomDollLoader {
 
     private static Optional<List<ItemStack>> rollDrops(String modelId, ServerLevel level, Supplier<LootParams> params) {
         if (modelId == null) return Optional.empty();
-        var snapshot = drops;
+        var snapshot = ServerCustomDollLoader.snapshot.drops();
         var drop = snapshot.definitions.get(modelId);
         if (drop == null) return Optional.empty();
         try {
@@ -136,22 +139,22 @@ public class ServerCustomDollLoader {
         }
     }
 
-    private static Optional<LootTable> readLootTable(ServerLevel level, FolderDollPack.Drop drop) {
+    private static Optional<LootTable> readLootTable(ServerLevel level, DollPack.Drop drop) {
         var parsed = LootTable.DIRECT_CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, level.getServer().reloadableRegistries().lookup()), drop.table());
         parsed.error().ifPresent(error -> KaleidoscopeDoll.LOGGER.warn("Invalid doll loot table {}: {}", drop.path(), error.message()));
         return parsed.result();
     }
 
     private static final class DropSnapshot {
-        private final Map<String, FolderDollPack.Drop> definitions;
+        private final Map<String, DollPack.Drop> definitions;
         private final Map<String, Optional<LootTable>> decoded = new HashMap<>();
         private Object context;
 
-        private DropSnapshot(Map<String, FolderDollPack.Drop> definitions) {
+        private DropSnapshot(Map<String, DollPack.Drop> definitions) {
             this.definitions = definitions;
         }
 
-        synchronized Optional<LootTable> table(ServerLevel level, String modelId, FolderDollPack.Drop drop) {
+        synchronized Optional<LootTable> table(ServerLevel level, String modelId, DollPack.Drop drop) {
             Object registryContext = level.getServer().reloadableRegistries();
             if (context != registryContext) {
                 decoded.clear();
@@ -161,70 +164,7 @@ public class ServerCustomDollLoader {
         }
     }
 
-    private static void loadFromDirectory(Path directory) {
-        Path modelsDir = directory.resolve(DIRECTORY_MODELS_NAME);
-        if (Files.isDirectory(modelsDir)) {
-            try (Stream<Path> pathStream = Files.walk(modelsDir, 1)) {
-                pathStream.filter(p -> !p.equals(modelsDir)).forEach(path -> {
-                    if (Files.isRegularFile(path) && path.toString().endsWith(JSON)) {
-                        try (InputStream stream = Files.newInputStream(path)) {
-                            readBedrockModel(stream, MODELS);
-                        } catch (IOException e) {
-                            KaleidoscopeDoll.LOGGER.error("Failed to read model file: {}", path, e);
-                        }
-                    }
-                });
-            } catch (IOException e) {
-                KaleidoscopeDoll.LOGGER.error("Failed to load models from directory: {}", directory, e);
-            }
-        }
-    }
-
-    private static void loadFromZip(Path zipFile) {
-        try (ZipFile zip = new ZipFile(zipFile.toFile())) {
-            if (CustomDollConfigPacks.hasJavaModels(zip)) {
-                TransferableDollPack.validate(zip);
-                CustomDollConfigPacks.readModelIds(zip, MODELS);
-                return;
-            }
-            zip.stream().forEach(entry -> {
-                String entryName = entry.getName().replace('\\', '/');
-                if (entryName.startsWith("/")) {
-                    entryName = entryName.substring(1);
-                }
-
-                if (ZIP_MODELS_PATTERN.matcher(entryName).matches()) {
-                    try (InputStream stream = zip.getInputStream(entry)) {
-                        readBedrockModel(stream, MODELS);
-                    } catch (IOException e) {
-                        KaleidoscopeDoll.LOGGER.error("Failed to read model file from zip: {} in {}", entryName, zipFile, e);
-                    }
-                }
-            });
-        } catch (IOException e) {
-            KaleidoscopeDoll.LOGGER.error("Failed to load models from zip file: {}", zipFile, e);
-        }
-    }
-
-    static void readBedrockModel(InputStream stream, Set<String> models) {
-        try {
-            InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
-            JsonObject object = GsonHelper.parse(reader);
-            JsonArray array = GsonHelper.getAsJsonArray(object, "minecraft:geometry");
-            if (array.isEmpty() || !array.get(0).isJsonObject()) {
-                KaleidoscopeDoll.LOGGER.error("Invalid model format: missing or invalid 'minecraft:geometry' array");
-                return;
-            }
-            JsonObject geometry = array.get(0).getAsJsonObject();
-            JsonObject description = GsonHelper.getAsJsonObject(geometry, "description");
-            String identifier = GsonHelper.getAsString(description, "identifier");
-            models.add(identifier);
-        } catch (Exception e) {
-            KaleidoscopeDoll.LOGGER.error("Failed to read model", e);
-        }
-    }
-
     public static Set<String> getModels() {
-        return MODELS;
+        return snapshot.models();
     }
 }

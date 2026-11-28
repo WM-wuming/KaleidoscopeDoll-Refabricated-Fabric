@@ -1,6 +1,5 @@
 package com.kaleidoscopedoll.render;
 
-import com.kaleidoscopedoll.client.render.JavaDollModels;
 import com.kaleidoscopedoll.entity.DollEntity;
 import com.kaleidoscopedoll.init.ModBlocks;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -41,9 +40,7 @@ public class DollEntityRender extends EntityRenderer<DollEntity> {
         String customId = doll.getCustomDollId();
         int overlay = OverlayTexture.NO_OVERLAY;
         if (StringUtils.isNotBlank(customId)) {
-            if (!JavaDollModels.render(customId, ItemDisplayContext.NONE, pose, buffers, light, overlay)) {
-                LegacyDollRender.bedrock(customId, pose, buffers, light, overlay);
-            }
+            LegacyDollRender.bedrock(customId, pose, buffers, light, overlay);
         } else if (!block.isAir()) {
             LegacyDollRender.block(block, pose, buffers, light, overlay);
         } else if (held.isEmpty()) {

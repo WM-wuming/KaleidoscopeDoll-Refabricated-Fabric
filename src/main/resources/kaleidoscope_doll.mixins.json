@@ -14,8 +14,6 @@
     "WindChargeItemMixin"
   ],
   "client": [
-    "client.ClientItemInfoLoaderMixin",
-    "client.ClientPackSourceMixin",
     "client.MinecraftMixin",
     "client.EntityRenderStateMixin",
     "client.EntityRendererMixin",

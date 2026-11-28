@@ -4,6 +4,7 @@ import com.kaleidoscopedoll.block.entity.DollMachineBlockEntity;
 import com.kaleidoscopedoll.datagen.TagItem;
 import com.kaleidoscopedoll.init.ModItems;
 import com.kaleidoscopedoll.item.GiftBoxItem;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -71,6 +72,18 @@ public class DollMachineBlock extends DollDirectionalBlock implements EntityBloc
         return state.getValue(LOTTERY_IN_PROGRESS);
     }
 
+    public static void registerInteractions() {
+        // Sneak-use with a held item bypasses vanilla block interaction.
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            BlockPos pos = hit.getBlockPos();
+            BlockState state = world.getBlockState(pos);
+            return player.isSecondaryUseActive() && !player.isSpectator() && world.mayInteract(player, pos)
+                    && state.getBlock() instanceof DollMachineBlock machine
+                    && machine.tryStartLottery(player.getItemInHand(hand), state, world, pos, true)
+                    ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        });
+    }
+
     @Override
     protected RenderShape getRenderShape(BlockState state) {
         return isRunning(state) ? RenderShape.INVISIBLE : RenderShape.MODEL;
@@ -131,74 +144,72 @@ public class DollMachineBlock extends DollDirectionalBlock implements EntityBloc
 
     @Override
     protected InteractionResult useItemOn(ItemStack itemInHand, BlockState blockstate, Level world, BlockPos pos, Player entity, InteractionHand hand, BlockHitResult hit) {
-        if (itemInHand.is(TagItem.MACHINE_TOKENS) && !isRunning(blockstate)) {
-            BlockPos lowerPos = blockstate.getValue(HALF) == DoubleBlockHalf.LOWER ? pos : pos.below();
-            if (world instanceof ServerLevel serverLevel) {
-                BlockState lowerState = world.getBlockState(lowerPos);
-                if (!lowerState.is(this) || isRunning(lowerState)
-                        || !(world.getBlockEntity(lowerPos) instanceof DollMachineBlockEntity machine)) {
-                    return InteractionResult.PASS;
-                }
-                machine.onTokensClicked(itemInHand, world);
-                world.setBlockAndUpdate(lowerPos, lowerState.setValue(LOTTERY_IN_PROGRESS, true));
-                machine.playLotteryAnimation();
-                world.playSound(null, pos, SoundEvents.LARGE_AMETHYST_BUD_PLACE, SoundSource.BLOCKS, 4f, 2f);
-                double x = lowerPos.getX() + 0.5;
-                double y = lowerPos.getY() + 1;
-                double z = lowerPos.getZ() + 0.5;
-                serverLevel.sendParticles(ParticleTypes.WAX_ON, x, y, z, 8, 0.5, 0.5, 0.5, 0.2);
-                serverLevel.sendParticles(ParticleTypes.WAX_OFF, x, y, z, 8, 0.5, 0.5, 0.5, 0.2);
-                world.scheduleTick(lowerPos, this, 60);
-            }
+        if (tryStartLottery(itemInHand, blockstate, world, pos, entity.isSecondaryUseActive())) {
             return InteractionResult.SUCCESS;
         }
         return super.useItemOn(itemInHand, blockstate, world, pos, entity, hand, hit);
     }
 
+    private boolean tryStartLottery(ItemStack tokens, BlockState state, Level world, BlockPos pos, boolean bulk) {
+        if (tokens.isEmpty() || !tokens.is(TagItem.MACHINE_TOKENS) || isRunning(state)) {
+            return false;
+        }
+        BlockPos lowerPos = state.getValue(HALF) == DoubleBlockHalf.LOWER ? pos : pos.below();
+        if (world instanceof ServerLevel serverLevel) {
+            BlockState lowerState = world.getBlockState(lowerPos);
+            if (!lowerState.is(this) || isRunning(lowerState)
+                    || !(world.getBlockEntity(lowerPos) instanceof DollMachineBlockEntity machine)) {
+                return false;
+            }
+            int draws = bulk ? tokens.getCount() : 1;
+            if (!machine.startLottery(tokens, draws)) {
+                return false;
+            }
+            boolean batch = draws > 1;
+            world.setBlockAndUpdate(lowerPos, lowerState.setValue(LOTTERY_IN_PROGRESS, true));
+            machine.playLotteryAnimation(batch);
+            world.playSound(null, pos, SoundEvents.LARGE_AMETHYST_BUD_PLACE, SoundSource.BLOCKS, 4f, 2f);
+            double x = lowerPos.getX() + 0.5;
+            double y = lowerPos.getY() + 1;
+            double z = lowerPos.getZ() + 0.5;
+            serverLevel.sendParticles(ParticleTypes.WAX_ON, x, y, z, 8, 0.5, 0.5, 0.5, 0.2);
+            serverLevel.sendParticles(ParticleTypes.WAX_OFF, x, y, z, 8, 0.5, 0.5, 0.5, 0.2);
+            world.scheduleTick(lowerPos, this, batch ? DollMachineBlockEntity.BATCH_TICKS : DollMachineBlockEntity.SINGLE_TICKS);
+        }
+        return true;
+    }
+
     @Override
-    public void tick(BlockState blockstate, ServerLevel world, BlockPos pos, RandomSource random) {
-        if (blockstate.getValue(LOTTERY_IN_PROGRESS)) {
-            dropGiftBox(world, blockstate, pos, random);
+    public void tick(BlockState state, ServerLevel world, BlockPos pos, RandomSource random) {
+        if (isRunning(state) && state.getValue(HALF) == DoubleBlockHalf.LOWER) {
+            finishLottery(world, state, pos);
         }
     }
 
-    public void dropGiftBox(ServerLevel world, BlockState blockstate, BlockPos pos, RandomSource random) {
+    private void finishLottery(ServerLevel world, BlockState state, BlockPos pos) {
         int x = pos.getX();
-        int y = blockstate.getValue(HALF) == DoubleBlockHalf.LOWER ? pos.getY() : pos.getY() - 1;
+        int y = pos.getY();
         int z = pos.getZ();
 
         world.sendParticles(ParticleTypes.HAPPY_VILLAGER, x + 0.5, y + 1.8, z + 0.5,
                 10, 0.5, 0.5, 0.5, 0.5);
         world.playSound(null, x, y, z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 1f, 1f);
-        world.setBlockAndUpdate(pos, blockstate.setValue(LOTTERY_IN_PROGRESS, false));
+        world.setBlockAndUpdate(pos, state.setValue(LOTTERY_IN_PROGRESS, false));
 
-        // 触发 te
-        BlockPos tePos = new BlockPos(x, y, z);
-        ItemStack result = ItemStack.EMPTY;
-        int tier = 0;
-        if (world.getBlockEntity(tePos) instanceof DollMachineBlockEntity te) {
-            tier = te.getTier();
-            result = te.onFinishLottery();
+        if (world.getBlockEntity(pos) instanceof DollMachineBlockEntity machine) {
+            Item box = switch (machine.getTier()) {
+                case 1 -> ModItems.YELLOW_DOLL_GIFT_BOX;
+                case 2 -> ModItems.PURPLE_DOLL_GIFT_BOX;
+                default -> ModItems.GREEN_DOLL_GIFT_BOX;
+            };
+            for (ItemStack prize : machine.finishLottery()) {
+                ItemStack gift = new ItemStack(box);
+                GiftBoxItem.setDoll(prize, gift);
+                ItemEntity itemEntity = new ItemEntity(world, x + 0.5, y + 1.8, z + 0.5, gift);
+                itemEntity.setPickUpDelay(10);
+                world.addFreshEntity(itemEntity);
+            }
         }
-        if (result.isEmpty()) {
-            return;
-        }
-
-        // 与 1.20 版本一致：抽奖机掉落预装玩偶的盲盒，盒子颜色对应抽奖等级
-        Item item;
-        if (tier == 0) {
-            item = ModItems.GREEN_DOLL_GIFT_BOX;
-        } else if (tier == 1) {
-            item = ModItems.YELLOW_DOLL_GIFT_BOX;
-        } else {
-            item = ModItems.PURPLE_DOLL_GIFT_BOX;
-        }
-
-        ItemStack gift = new ItemStack(item);
-        GiftBoxItem.setDoll(result, gift);
-        ItemEntity itemEntity = new ItemEntity(world, x + 0.5, y + 1.8, z + 0.5, gift);
-        itemEntity.setPickUpDelay(10);
-        world.addFreshEntity(itemEntity);
     }
 
     @Override

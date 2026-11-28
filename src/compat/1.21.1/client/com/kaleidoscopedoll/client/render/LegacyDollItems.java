@@ -18,7 +18,6 @@ public final class LegacyDollItems {
     }
 
     public static void register() {
-        JavaDollModels.register();
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CUSTOM_DOLL, LegacyDollItems::renderCustom);
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.DOLL_ENTITY_ITEM, LegacyDollItems::renderEntity);
     }
@@ -26,18 +25,14 @@ public final class LegacyDollItems {
     private static void renderCustom(ItemStack stack, ItemDisplayContext context, PoseStack pose,
                                      MultiBufferSource buffers, int light, int overlay) {
         String id = CustomDollItem.getModelId(stack);
-        if (!JavaDollModels.render(id, ItemDisplayContext.NONE, pose, buffers, light, overlay)) {
-            LegacyDollRender.bedrock(id, pose, buffers, light, overlay);
-        }
+        LegacyDollRender.bedrock(id, pose, buffers, light, overlay);
     }
 
     private static void renderEntity(ItemStack stack, ItemDisplayContext context, PoseStack pose,
                                      MultiBufferSource buffers, int light, int overlay) {
         String id = DollEntityItem.getCustomDollIdFromItemStack(stack);
         if (StringUtils.isNotBlank(id)) {
-            if (!JavaDollModels.render(id, ItemDisplayContext.GUI, pose, buffers, light, overlay)) {
-                LegacyDollRender.bedrock(id, pose, buffers, light, overlay);
-            }
+            LegacyDollRender.bedrock(id, pose, buffers, light, overlay);
             return;
         }
         var block = DollEntityItem.getBlockFromItemStack(stack);

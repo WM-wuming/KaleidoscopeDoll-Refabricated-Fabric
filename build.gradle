@@ -98,23 +98,33 @@ if (target != project.minecraft_version) {
     }
 }
 if (providers.gradleProperty("clientSmoke").isPresent()) {
-    ext.clientSmokePackFormat = profile.resourcePack
     apply from: 'gradle/client-smoke.gradle'
 }
 
-if (legacyBaseline in ["1.20.1", "1.21.1", "1.21.4"]) {
+def legacyGameTestAnnotation = legacyBaseline in ["1.20.1", "1.21.1", "1.21.4"]
+def numericGameTestPermissions = remapped && target != "1.21.11"
+if (legacyGameTestAnnotation || numericGameTestPermissions) {
     def legacyTests = tasks.register("translateLegacyGameTests", Sync) {
+        inputs.file(layout.projectDirectory.file("build.gradle"))
         inputs.property("target", target)
         from("src/gametest/java") {
             filter { String line ->
-                line = line.replace("net.fabricmc.fabric.api.gametest.v1.GameTest;", "net.minecraft.gametest.framework.GameTest;")
-                        .replaceAll(/@GameTest$/, '@GameTest(template = "fabric-gametest-api-v1:empty")')
-                        .replace("@GameTest(maxTicks =", '@GameTest(template = "fabric-gametest-api-v1:empty", timeoutTicks =')
-                if (legacyBaseline == "1.20.1") line = line.replace("test.makeMockPlayer(GameType.SURVIVAL)", "test.makeMockPlayer()")
+                if (legacyGameTestAnnotation) {
+                    line = line.replace("net.fabricmc.fabric.api.gametest.v1.GameTest;", "net.minecraft.gametest.framework.GameTest;")
+                            .replaceAll(/@GameTest$/, '@GameTest(template = "fabric-gametest-api-v1:empty")')
+                            .replace("@GameTest(maxTicks =", '@GameTest(template = "fabric-gametest-api-v1:empty", timeoutTicks =')
+                }
+                if (numericGameTestPermissions) line = line.replace("net.minecraft.server.permissions.PermissionSet.NO_PERMISSIONS", "0")
+                if (legacyBaseline == "1.20.1") {
+                    line = line.replace("test.makeMockPlayer(GameType.SURVIVAL)", "test.makeMockPlayer()")
+                            .replace("result.get(ModDataComponent.DOLL_ON_HELMET)",
+                                    "ModDataComponent.get(result, ModDataComponent.DOLL_ON_HELMET)")
+                }
                 if (target in ["1.20.1", "1.20.2", "1.20.4"]) line = line.replace(".useItemOn(token, level, player,", ".use(level, player,")
                 return line
             }
         }
+        filteringCharset = "UTF-8"
         into(layout.buildDirectory.dir("legacy-gametests"))
     }
     sourceSets.gametest.java.setSrcDirs([legacyTests])
@@ -179,7 +189,17 @@ dependencies {
     }
 }
 
+def processedMainResources = layout.buildDirectory.dir("resources/main")
 processResources {
+    doFirst {
+        // Legacy conversions rewrite copied files; start from source even if Gradle lost the output history.
+        def expected = processedMainResources.get().asFile.toPath().toAbsolutePath().normalize()
+        def actual = destinationDir.canonicalFile.toPath()
+        if (actual != expected || !actual.startsWith(projectDir.canonicalFile.toPath())) {
+            throw new GradleException("Unexpected main resource output directory: ${destinationDir}")
+        }
+        delete(destinationDir)
+    }
     from("src/main/resources/assets/kaleidoscope_doll/custom_dolls/models") {
         include "*.json"
         into "data/kaleidoscope_doll/custom_dolls/models"
@@ -268,7 +288,7 @@ processResources {
                 if (legacyBaseline == "1.21.4") {
                     mixins.client.add("client.DollLayerPoseMixin")
                 } else {
-                    mixins.client.removeAll(["client.ClientItemInfoLoaderMixin", "client.CuboidItemModelWrapperMixin", "client.EntityRendererMixin",
+                    mixins.client.removeAll(["client.CuboidItemModelWrapperMixin", "client.EntityRendererMixin",
                                              "client.EntityRenderStateMixin", "client.LivingEntityRendererMixin"])
                     mixins.client.add("client.ItemRendererMixin")
                 }

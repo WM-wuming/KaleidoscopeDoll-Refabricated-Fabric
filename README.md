@@ -4,12 +4,16 @@
 
 ## 移植出处
 
+Fabric 移植版作者：**WMwuming**。
+
 移植提交直接接在 [KaleidoscopeMods/KaleidoscopeDoll `1.20-forge` 的 `62303aa5` 提交](https://github.com/KaleidoscopeMods/KaleidoscopeDoll/commit/62303aa58bbd5ee52498f3ad0fbf4a0c7d04c183)之后，保留该提交及其上游 Git 历史。赞助者玩偶署名也来自该版本。
 
 ## 本移植版新增与适配
 
-- **服务端自定义玩偶同步**：将玩偶配置文件夹放入服务端 `config/kaleidoscope_doll/custom/`，重启或执行 `/kaleidoscope_doll reload`。缓存按服务器隔离、默认加密，离服后停用。
-- **自定义玩偶配置包**：直接读取模型，可用同名 `loot_table` 自定义掉落。目录和同步设置见[配置文档](docs/sponsored-doll-config.md)；赞助者玩偶配置包不随仓库附送。
+- **服务端自定义玩偶同步**：将玩偶包文件夹或 ZIP 放入服务端 `config/kaleidoscope_doll/custom/`，重启或执行 `/kaleidoscope_doll reload`。缓存按服务器隔离、默认加密，离服后停用。
+- **自定义玩偶配置**：每个玩偶包根目录必须有 `doll_pack.json` 简介文件。模型使用标准 Bedrock 格式，可用同名 `loot_table` 自定义掉落。见[配置文档](docs/sponsored-doll-config.md)。
+- **游戏内管理玩偶包**：用 `/kaleidoscope_doll packs list` 查看包列表，`packs info` 查看简介；管理员可用 `packs enable` 和 `packs disable` 随时切换。
+- **抽奖机批量投币**：普通右键投入 1 枚代币；按住 Shift 右键投入当前手里整组代币，每枚仍抽 1 个盲盒，动画会略微延长。
 - **玩偶的新功能**：玩偶可与末影珍珠、风弹或不死图腾合成，在铁砧中可以把头盔放在前面玩偶放在后面像附魔书一样给他们加在一起然后就可以在带着头盔的情况下带着玩偶
 
 自定义玩偶、模组电脑等玩法不全是本仓库原创；上面列出的是本移植的新增或适配内容。
@@ -47,7 +51,7 @@
 | 26.2      | 25+  | `0.161.0+26.2`         | `5.5.7`              | `26.2.1`                          |
 | 26.3      | 25+  | `0.166.2+26.3`         | `5.5.7`              | `26.3.1`                          |
 
-1.20.1、1.20.2 和 1.20.4 不包含风弹玩偶功能。1.21.4、1.21.5 和 1.21.8 不包含本模组的 JEI 配方集成。自定义玩偶的 `pack.mcmeta` 和模型必须适配目标 Minecraft 版本。
+1.20.1、1.20.2 和 1.20.4 不包含风弹玩偶功能。1.21.4、1.21.5 和 1.21.8 不包含本模组的 JEI 配方集成。
 
 使用 JDK 25 启动项目自带的 Gradle Wrapper（当前 Fabric Loom 插件需要 Java 25）。Gradle 会按目标版本选用实际的编译和运行 JDK：`1.20.1`、`1.20.2`、`1.20.4` 用 JDK 17，`1.20.6` 和 `1.21.x` 用 JDK 21，`26.x` 用 JDK 25。构建旧版时请额外安装对应的 JDK；若 Gradle 未自动找到，可传入 `-Porg.gradle.java.installations.paths=<目标 JDK 安装目录>`。
 
@@ -58,9 +62,13 @@
 
 Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.3，产物位于 `build/libs/`；其他目标可传 `-PminecraftTarget`，产物位于对应的 `build/minecraft-<版本>/libs/`。
 
-使用 `./gradlew '-PminecraftTarget=26.1.2' runGameTest` 可用目标 JDK 运行无界面世界测试，覆盖电脑扣费、抽奖机、玩偶物品数据与自定义 ZIP 登记。仅在需要用其他 JDK 测试游戏时，才传入 `-PminecraftRuntimeJava=<版本>`；这不会改变编译 JDK。
+在同一工作区交替或并行验证多个目标时，为每个目标传入独立的 Gradle 项目缓存，例如 `--project-cache-dir .gradle/minecraft-26.1.2`，以免 Gradle 清理其他目标的编译输出。
+
+使用 `./gradlew '-PminecraftTarget=26.1.2' runGameTest` 可用目标 JDK 运行无界面世界测试，覆盖电脑扣费、抽奖和盲盒、玩偶功能合成、铁砧、玩偶包管理、自定义掉落及合成部署。仅在需要用其他 JDK 测试游戏时，才传入 `-PminecraftRuntimeJava=<版本>`；这不会改变编译 JDK。
 
 使用 `./gradlew '-PminecraftTarget=26.1.2' -PclientSmoke runClient` 可运行客户端检查，验证主菜单、模组资源加载和加密资源包缓存。测试结束后客户端会自动退出，运行目录与平时的 `runClient` 分开。
+
+在 26.3 上可用 `./gradlew -PclientSmoke '-PserverSyncSmoke=127.0.0.1:25591' runClient` 验证实际联机同步。测试服仅在本机监听，给测试账号 `DollPackSmoke` 管理员权限，并加载名为 `sync-smoke` 的文件夹包：提供 `geometry.sync_smoke` 模型、同名 PNG，以及英文名称 `Synced Doll`。测试验证进服加载、在线启停和离服卸载。
 
 推送到 `fabric` 或向该分支提交拉取请求时，GitHub Actions 会为所有支持版本构建模组并运行世界测试和客户端检查，也可在 **Actions → Build** 手动运行。成功后可从该次运行的 **Artifacts** 下载对应版本的模组 JAR。
 
