@@ -379,7 +379,7 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                 if (beforeComponents) {
                     if (side == "main") {
                         exclude "**/NetworkHandler.java", "**/DollPackPackets.java", "**/ModDataComponent.java",
-                                "**/AbstractHurtingProjectileMixin.java", "**/AbstractWindChargeMixin.java", "**/WindChargeDollCarrier.java",
+                                "**/AbstractWindChargeMixin.java", "**/WindChargeDollCarrier.java",
                                 "**/BlockStateBaseMixin.java"
                         if (minecraftVersion != "1.20.4") exclude "**/DollDirectionalBlock.java"
                         filesMatching("**/block/*.java") {

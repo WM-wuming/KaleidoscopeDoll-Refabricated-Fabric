@@ -29,7 +29,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.ItemSupplier;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -206,6 +208,49 @@ public final class DollPortTests {
                 check(DollFunctionRecipe.isDollTotem(result), "The functional totem lost the doll activation marker");
             }
         }
+        test.succeed();
+    }
+
+    @GameTest
+    public void breezeAndDollWindChargesKeepTheCorrectItem(GameTestHelper test) {
+        // The same tests run on legacy targets that do not have wind charges.
+        var breezeChargeType = BuiltInRegistries.ENTITY_TYPE.stream()
+                .filter(type -> BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath().equals("breeze_wind_charge"))
+                .findFirst().orElse(null);
+        if (breezeChargeType == null) {
+            test.succeed();
+            return;
+        }
+
+        var pos = new BlockPos(2, 2, 2);
+        var breezeCharge = test.spawn(breezeChargeType, pos);
+        check(breezeCharge instanceof ItemSupplier supplier && supplier.getItem().isEmpty(),
+                "A breeze's wind charge unexpectedly carried a doll");
+
+        var windCharge = DollFunctionRecipe.FUNCTION_ITEMS.stream()
+                .filter(item -> BuiltInRegistries.ITEM.getKey(item).getPath().equals("wind_charge"))
+                .findFirst().orElseThrow();
+        var doll = firstItem(TagItem.PLAYER_DOLLS).getDefaultInstance();
+        var stack = DollFunctionRecipe.assembleResult(doll, windCharge.getDefaultInstance());
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var origin = Vec3.atCenterOf(test.absolutePos(pos));
+        player.setPos(origin.x, origin.y, origin.z);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        windCharge.use(test.getLevel(), player, InteractionHand.MAIN_HAND);
+
+        var thrown = test.getLevel().getEntitiesOfClass(Entity.class, new AABB(origin, origin).inflate(3),
+                entity -> entity instanceof ItemSupplier && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
+                        .getPath().equals("wind_charge"));
+        check(thrown.size() == 1, "Using a doll wind charge did not spawn exactly one wind charge");
+        var charge = thrown.get(0);
+        var data = charge.getEntityData().getNonDefaultValues();
+        check(data != null && !data.isEmpty(), "The thrown doll item was absent from the entity's sync data");
+
+        var replica = test.spawn(charge.getType(), pos);
+        replica.getEntityData().assignValues(data);
+        check(replica instanceof ItemSupplier supplier && supplier.getItem().getCount() == 1
+                        && DollFunctionRecipe.isDollFunctionItem(supplier.getItem()),
+                "Syncing a doll wind charge did not preserve the doll item");
         test.succeed();
     }
 

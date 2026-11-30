@@ -293,8 +293,7 @@ processResources {
                     mixins.client.add("client.ItemRendererMixin")
                 }
                 if (legacyBaseline == "1.20.1") {
-                    mixins.mixins.removeAll(["AbstractHurtingProjectileMixin",
-                                            "AbstractWindChargeMixin", "WindChargeItemMixin"])
+                    mixins.mixins.removeAll(["AbstractWindChargeMixin", "WindChargeItemMixin"])
                     mixins.client.remove("client.WindChargeRendererMixin")
                 }
                 mixins.compatibilityLevel = "JAVA_${javaRelease}"
