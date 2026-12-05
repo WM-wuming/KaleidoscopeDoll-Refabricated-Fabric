@@ -115,6 +115,9 @@ if (legacyGameTestAnnotation || numericGameTestPermissions) {
                             .replace("@GameTest(maxTicks =", '@GameTest(template = "fabric-gametest-api-v1:empty", timeoutTicks =')
                 }
                 if (numericGameTestPermissions) line = line.replace("net.minecraft.server.permissions.PermissionSet.NO_PERMISSIONS", "0")
+                if (legacyBaseline in ["1.20.1", "1.21.1"]) {
+                    line = line.replace(".use(level, player, hand).consumesAction()", ".use(level, player, hand).getResult().consumesAction()")
+                }
                 if (legacyBaseline == "1.20.1") {
                     line = line.replace("test.makeMockPlayer(GameType.SURVIVAL)", "test.makeMockPlayer()")
                             .replace("result.get(ModDataComponent.DOLL_ON_HELMET)",

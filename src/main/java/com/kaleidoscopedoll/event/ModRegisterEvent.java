@@ -5,8 +5,10 @@ import com.kaleidoscopedoll.block.DollBlock;
 import com.kaleidoscopedoll.item.DollItem;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.equipment.Equippable;
 import com.kaleidoscopedoll.init.ModBlocks;
 import com.kaleidoscopedoll.init.ModItems;
 import net.minecraft.core.Registry;
@@ -66,7 +68,9 @@ public class ModRegisterEvent {
             String vanillaDesc = VANILLA_TOOLTIPS.getOrDefault(name, "doll_" + i);
             String specialDesc = SPECIAL_TOOLTIPS.getOrDefault(name, vanillaDesc);
             Item item = new DollItem(block, specialDesc,
-                    new Item.Properties().useBlockDescriptionPrefix().equippable(EquipmentSlot.HEAD).setId(ModItems.itemKey("doll_" + i)));
+                    new Item.Properties().useBlockDescriptionPrefix()
+                            .component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.HEAD).setSwappable(false).build())
+                            .setId(ModItems.itemKey("doll_" + i)));
             DOLL_BLOCKS.put(name, block);
             DOLL_ITEMS.add(item);
 

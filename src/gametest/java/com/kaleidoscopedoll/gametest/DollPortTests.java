@@ -30,11 +30,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.ItemSupplier;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -251,6 +253,34 @@ public final class DollPortTests {
         check(replica instanceof ItemSupplier supplier && supplier.getItem().getCount() == 1
                         && DollFunctionRecipe.isDollFunctionItem(supplier.getItem()),
                 "Syncing a doll wind charge did not preserve the doll item");
+        test.succeed();
+    }
+
+    @GameTest
+    public void ordinaryDollCanBeWornButDoesNotEquipOnUse(GameTestHelper test) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var level = test.getLevel();
+        var hand = InteractionHand.MAIN_HAND;
+        var doll = (BlockItem) firstItem(TagItem.PLAYER_DOLLS);
+        var stack = new ItemStack(doll);
+        player.setItemInHand(hand, stack);
+        check(player.inventoryMenu.getSlot(5).mayPlace(stack), "The head slot rejected a manually equipped doll");
+
+        check(stack.use(level, player, hand).consumesAction(), "A held doll did not handle right-click");
+        check(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && player.getItemInHand(hand).is(doll),
+                "Using a held doll equipped it in an empty head slot");
+
+        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        check(stack.use(level, player, hand).consumesAction(), "A held doll did not handle right-click while wearing a helmet");
+        check(player.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET) && player.getItemInHand(hand).is(doll),
+                "Using a held doll replaced the player's helmet");
+
+        var relative = new BlockPos(2, 2, 2);
+        var support = test.absolutePos(relative);
+        test.setBlock(relative, Blocks.STONE);
+        var hit = new BlockHitResult(Vec3.atCenterOf(support), Direction.UP, support, false);
+        stack.useOn(new UseOnContext(player, hand, hit));
+        check(level.getBlockState(support.above()).is(doll.getBlock()), "Using a doll on a block did not place it");
         test.succeed();
     }
 

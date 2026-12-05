@@ -214,12 +214,27 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                             .replace("    public static boolean isDollFunctionItem(", "    public static ResourceLocation getDollModel(ItemStack stack) { String model = stack.get(com.kaleidoscopedoll.init.ModDataComponent.LEGACY_DOLL_FUNCTION); return model == null ? null : ResourceLocation.tryParse(model); } public static boolean isDollFunctionItem(")
                         }
                     }
-                    filesMatching(["**/item/DollItem.java", "**/item/CustomDollItem.java"]) {
-                        filter { String line -> line.replace(" extends BlockItem {", """ extends BlockItem implements net.minecraft.world.item.Equipable {
+                    filesMatching("**/event/ModRegisterEvent.java") {
+                        filter { String line -> line
+                            .replaceAll(/^import net\.minecraft\.(?:core\.component\.DataComponents|world\.entity\.EquipmentSlot|world\.item\.(?:equipment\.Equippable|Equipable));$/, '')
+                            .replaceAll(/^\s+\.component\(DataComponents\.EQUIPPABLE,.*$/, '')
+                        }
+                    }
+                    def legacyDollEquipable = """ extends BlockItem implements net.minecraft.world.item.Equipable {
     @Override
     public net.minecraft.world.entity.EquipmentSlot getEquipmentSlot() {
         return net.minecraft.world.entity.EquipmentSlot.HEAD;
     }
+"""
+                    filesMatching("**/item/DollItem.java") {
+                        filter { String line -> line
+                            .replace(" extends BlockItem {", legacyDollEquipable)
+                            .replace("public InteractionResult use(", "public net.minecraft.world.InteractionResultHolder<ItemStack> use(")
+                            .replace("return InteractionResult.CONSUME;", "return net.minecraft.world.InteractionResultHolder.consume(player.getItemInHand(hand));")
+                        }
+                    }
+                    filesMatching("**/item/CustomDollItem.java") {
+                        filter { String line -> line.replace(" extends BlockItem {", legacyDollEquipable + """
 
     @Override
     public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level,
