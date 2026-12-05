@@ -180,3 +180,29 @@ jobs:
 
           gh release create "$tag" "${jars[@]}" \
             --target "$GITHUB_SHA" --title "$version" --generate-notes
+
+  modrinth:
+    if: vars.MODRINTH_PROJECT_ID != ''
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Download the published GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          gh release download "v$version" --pattern "kaleidoscopedoll-*-fabric-$version.jar" --dir modrinth-assets
+          gh release view "v$version" --json body --jq .body > modrinth-changelog.md
+      - name: Publish each Minecraft target to Modrinth
+        env:
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: node scripts/publish-modrinth.mjs
