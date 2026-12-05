@@ -51,7 +51,7 @@ Fabric 移植版作者：**WMwuming**。
 
 1.20.1、1.20.2 和 1.20.4 不包含风弹玩偶功能。1.21.4、1.21.5 和 1.21.8 不包含本模组的 JEI 配方集成。
 
-使用 JDK 25 启动项目自带的 Gradle Wrapper（当前 Fabric Loom 插件需要 Java 25）。Gradle 会按目标版本选用实际的编译和运行 JDK：`1.20.1`、`1.20.2`、`1.20.4` 用 JDK 17，`1.20.6` 和 `1.21.x` 用 JDK 21，`26.x` 用 JDK 25。构建旧版时请额外安装对应的 JDK；若 Gradle 未自动找到，可传入 `-Porg.gradle.java.installations.paths=<目标 JDK 安装目录>`。
+本地和 GitHub Actions 都由 Gradle 自动选择 JDK 25 运行 Loom 后台进程。编译和游戏测试使用对应的 JDK：`1.20.1`、`1.20.2`、`1.20.4` 用 JDK 17，`1.20.6` 和 `1.21.x` 用 JDK 21，`26.x` 用 JDK 25。本地安装 JDK 25 和所需的目标 JDK 后，可用任一已安装的目标 JDK 启动 Wrapper；若 Gradle 未找到安装目录，可传入 `-Porg.gradle.java.installations.paths=<JDK 安装目录>`。
 
 ```sh
 ./gradlew build
@@ -60,9 +60,9 @@ Fabric 移植版作者：**WMwuming**。
 
 Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.3，产物位于 `build/libs/`；其他目标可传 `-PminecraftTarget`，产物位于对应的 `build/minecraft-<版本>/libs/`。
 
-在同一工作区交替或并行验证多个目标时，为每个目标传入独立的 Gradle 项目缓存，例如 `--project-cache-dir .gradle/minecraft-26.1.2`，以免 Gradle 清理其他目标的编译输出。
+`-PminecraftTarget` 同时隔离各目标的 Gradle 项目缓存和构建输出，无需手动指定缓存目录。
 
-使用 `./gradlew '-PminecraftTarget=26.1.2' runGameTest` 可用目标 JDK 运行无界面世界测试，覆盖电脑扣费、抽奖和盲盒、玩偶功能合成、铁砧、玩偶包管理、自定义掉落及合成部署。仅在需要用其他 JDK 测试游戏时，才传入 `-PminecraftRuntimeJava=<版本>`；这不会改变编译 JDK。
+`build` 已包含无界面世界测试；只运行测试可用 `./gradlew '-PminecraftTarget=26.1.2' runGameTest`。仅在需要用其他 JDK 测试游戏时，才传入 `-PminecraftRuntimeJava=<版本>`；这不会改变编译 JDK。
 
 使用 `./gradlew '-PminecraftTarget=26.1.2' -PclientSmoke runClient` 可运行客户端检查，验证主菜单、模组资源加载和加密资源包缓存。测试结束后客户端会自动退出，运行目录与平时的 `runClient` 分开。
 

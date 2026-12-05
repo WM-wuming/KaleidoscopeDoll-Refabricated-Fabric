@@ -11,7 +11,7 @@ pluginManagement {
 
 // Loom's launch configuration includes Minecraft jar paths and must not be shared across versions.
 def selectedMinecraft = providers.gradleProperty("minecraftTarget").orNull
-if (selectedMinecraft != null && selectedMinecraft != "26.3" &&
+if (selectedMinecraft != null && selectedMinecraft != providers.gradleProperty("minecraft_version").get() &&
         selectedMinecraft ==~ /\d+\.\d+(?:\.\d+)?/ && gradle.startParameter.projectCacheDir == null) {
     gradle.startParameter.projectCacheDir = new File(settingsDir, ".gradle/minecraft-${selectedMinecraft}")
 }

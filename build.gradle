@@ -347,10 +347,16 @@ processResources {
     }
 }
 
+def targetJava = JavaLanguageVersion.of(javaRelease)
+def targetCompiler = javaToolchains.compilerFor { languageVersion.set(targetJava) }
 tasks.withType(JavaCompile).configureEach {
-    it.options.encoding = "UTF-8"
-    it.options.release.set(javaRelease)
-    if (legacyBaseline in ["1.20.1", "1.21.1"]) it.options.compilerArgs.addAll(["-Xmaxerrs", "1000"])
+    javaCompiler.set(targetCompiler)
+    options.encoding = "UTF-8"
+    options.release.set(javaRelease)
+    if (legacyBaseline in ["1.20.1", "1.21.1"]) options.compilerArgs.addAll(["-Xmaxerrs", "1000"])
+    doFirst {
+        logger.lifecycle("${path}: compiling Minecraft ${target} with JDK ${javaCompiler.get().metadata.languageVersion}")
+    }
 }
 
 def runtimeJava = providers.gradleProperty("minecraftRuntimeJava").map { Integer.parseInt(it) }.orElse(javaRelease)
@@ -385,6 +391,6 @@ tasks.named('jar', Jar) {
 }
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(javaRelease)
+    toolchain.languageVersion = targetJava
     withSourcesJar()
 }

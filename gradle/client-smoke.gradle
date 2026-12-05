@@ -5,7 +5,6 @@ def compileSmoke = tasks.register("compileClientSmoke", JavaCompile) {
     source fileTree("src/clientsmoke/java")
     classpath = sourceSets.client.runtimeClasspath + sourceSets.main.runtimeClasspath
     destinationDirectory = smokeDir.map { it.dir("classes") }
-    javaCompiler = javaToolchains.compilerFor(java.toolchain)
 }
 def smokeJar = tasks.register("clientSmokeJar", Jar) {
     from compileSmoke.flatMap { it.destinationDirectory }
