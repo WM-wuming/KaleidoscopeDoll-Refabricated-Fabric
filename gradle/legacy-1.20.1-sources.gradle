@@ -9,6 +9,7 @@ ext.translateOldResourceLocation = { String line ->
 
 ext.translateLegacyVertexLine = { String line ->
     line.replace("consumer.addVertex(", "consumer.vertex(")
+        .replace("pos.z, color, uv[", "pos.z, r, g, b, a, uv[")
         .replace(".setColor(", ".color(")
         .replace(".setUv(", ".uv(")
         .replace(".setOverlay(", ".overlayCoords(")

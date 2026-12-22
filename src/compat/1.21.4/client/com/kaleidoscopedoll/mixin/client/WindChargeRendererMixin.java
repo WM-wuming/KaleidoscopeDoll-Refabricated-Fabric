@@ -16,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class WindChargeRendererMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void renderDoll(EntityRenderState state, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo callback) {
-        var item = ((DollRenderStateDuck) state).kaleidoscopeDoll$getDollItemState();
-        if (item.isEmpty()) return;
+        var duck = (DollRenderStateDuck) state;
+        if (!duck.kaleidoscopeDoll$hasDollItemState()) return;
+        var item = duck.kaleidoscopeDoll$getDollItemState();
         pose.pushPose();
         pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
         item.render(pose, buffers, light, OverlayTexture.NO_OVERLAY);

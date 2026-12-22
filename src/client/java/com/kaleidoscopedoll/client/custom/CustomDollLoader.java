@@ -16,24 +16,83 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class CustomDollLoader {
     private static final Path ROOT = CustomDollConfigPacks.ROOT;
     private static final Kind[] KINDS = Kind.values();
 
     private static CustomDollAssets assets = new CustomDollAssets();
+    private static final AtomicLong generation = new AtomicLong();
 
     public static void init() throws IOException {
-        reloadResources(Minecraft.getInstance().getResourceManager());
+        generation.incrementAndGet();
+        apply(prepare(Minecraft.getInstance().getResourceManager(), ClientDollPackSync.mountedSources()));
     }
 
-    private static void loadSynced(CustomDollAssets loaded, ResourceManager manager) {
+    public static void reloadAsync() {
+        var client = Minecraft.getInstance();
+        var connection = client.getConnection();
+        prepareReload(client.getResourceManager(), ForkJoinPool.commonPool()).thenAcceptAsync(reload -> {
+            if (client.getConnection() == connection) reload.run();
+            else reload.discard();
+        }, client).exceptionally(error -> {
+            KaleidoscopeDoll.LOGGER.error("Failed to reload custom dolls", error);
+            return null;
+        });
+    }
+
+    public static CompletableFuture<Reload> prepareReload(ResourceManager manager, Executor executor) {
+        long version = generation.incrementAndGet();
+        var sources = ClientDollPackSync.mountedSources();
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return new Reload(version, sources, prepare(manager, sources));
+            } catch (IOException e) {
+                KaleidoscopeDoll.LOGGER.error("Failed to prepare custom dolls", e);
+                return new Reload(version, sources, null);
+            }
+        }, executor);
+    }
+
+    public static final class Reload implements Runnable {
+        private final long version;
+        private final Set<String> sources;
+        private final CustomDollAssets loaded;
+
+        private Reload(long version, Set<String> sources, CustomDollAssets loaded) {
+            this.version = version;
+            this.sources = sources;
+            this.loaded = loaded;
+        }
+
+        @Override
+        public void run() {
+            if (loaded == null) return;
+            if (generation.get() == version && sources.equals(ClientDollPackSync.mountedSources())) {
+                apply(loaded);
+            } else {
+                discard();
+            }
+        }
+
+        private void discard() {
+            if (loaded != null) loaded.discardPending();
+        }
+    }
+
+    private static void loadSynced(CustomDollAssets loaded, ResourceManager manager, Set<String> sources) {
+        if (sources.isEmpty()) return;
         for (Kind kind : KINDS) {
             String prefix = CustomDollConfigPacks.RESOURCE_ROOT + kind.directory;
             manager.listResourceStacks(prefix, id -> id.getNamespace().equals(KaleidoscopeDoll.MOD_ID)
                     && id.getPath().endsWith(kind.extension)).forEach((id, resources) -> {
                 for (var resource : resources) {
-                    if (!ClientDollPackSync.isCurrentSource(resource.sourcePackId())) continue;
+                    if (!sources.contains(resource.sourcePackId())) continue;
                     try (var stream = resource.open()) {
                         loaded.read(kind, kind.assetName(id.getPath()), stream);
                     } catch (IOException | RuntimeException e) {
@@ -44,7 +103,7 @@ public class CustomDollLoader {
         }
     }
 
-    public static void reloadResources(ResourceManager manager) throws IOException {
+    private static CustomDollAssets prepare(ResourceManager manager, Set<String> sources) throws IOException {
         Files.createDirectories(ROOT);
         var disabled = DollPackState.readDisabled();
         CustomDollAssets loaded = new CustomDollAssets();
@@ -52,11 +111,19 @@ public class CustomDollLoader {
             for (Path path : paths.filter(DollPack::isCandidate).sorted().toList()) {
                 if (!disabled.contains(path.getFileName().toString())) loadPack(loaded, path);
             }
+            loadSynced(loaded, manager, sources);
+            return loaded;
         } catch (UncheckedIOException e) {
+            loaded.discardPending();
             throw e.getCause();
+        } catch (IOException | RuntimeException e) {
+            loaded.discardPending();
+            throw e;
         }
+    }
 
-        loadSynced(loaded, manager);
+    private static void apply(CustomDollAssets loaded) {
+        loaded.uploadTextures();
         var textures = Minecraft.getInstance().getTextureManager();
         assets.textures.forEach((name, id) -> {
             if (!loaded.textures.containsKey(name)) textures.release(id);

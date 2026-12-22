@@ -23,6 +23,16 @@ public interface BedrockCube {
             {VERTEX_X2_Y1_Z2, VERTEX_X2_Y1_Z1, VERTEX_X2_Y2_Z1, VERTEX_X2_Y2_Z2},
     };
 
+    static void emitFace(VertexConsumer consumer, Vector3f[] vertices, int face, Vector3f normal,
+                         float[] uv, int lightmap, int overlay, float r, float g, float b, float a) {
+        int color = (int) (a * 255) << 24 | (int) (r * 255) << 16 | (int) (g * 255) << 8 | (int) (b * 255);
+        int[] order = VERTEX_ORDER[face];
+        for (int i = 0; i < 4; i++) {
+            Vector3f pos = vertices[order[i]];
+            consumer.addVertex(pos.x, pos.y, pos.z, color, uv[2 * i], uv[2 * i + 1], overlay, lightmap, normal.x, normal.y, normal.z);
+        }
+    }
+
     /**
      * Compiles the cube's vertices and adds them to the provided vertex consumer
      * <p>

@@ -1,8 +1,9 @@
 def smokeDir = layout.buildDirectory.dir("client-smoke")
 def passed = smokeDir.map { it.file("passed") }
+def smokeSources = project.findProperty("translatedSmokeSources") ?: file("src/clientsmoke/java")
 loom.runs.client.runDir(rootProject.relativePath(smokeDir.get().dir("run").asFile))
 def compileSmoke = tasks.register("compileClientSmoke", JavaCompile) {
-    source fileTree("src/clientsmoke/java")
+    source fileTree(smokeSources)
     classpath = sourceSets.client.runtimeClasspath + sourceSets.main.runtimeClasspath
     destinationDirectory = smokeDir.map { it.dir("classes") }
 }

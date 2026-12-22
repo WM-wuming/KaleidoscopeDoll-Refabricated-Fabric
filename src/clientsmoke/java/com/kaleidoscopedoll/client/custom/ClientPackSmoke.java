@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ForkJoinPool;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -149,13 +150,16 @@ public final class ClientPackSmoke {
                 }
             }
             Files.delete(metadata);
-            CustomDollLoader.init();
+            var manager = Minecraft.getInstance().getResourceManager();
+            CustomDollLoader.prepareReload(manager, ForkJoinPool.commonPool()).join().run();
             checkLocalAssets();
             ServerCustomDollLoader.init();
             var zipId = zipFile.getFileName().toString();
             try {
+                var previous = CustomDollLoader.prepareReload(manager, ForkJoinPool.commonPool()).join();
                 require(ServerCustomDollLoader.setPackEnabled(zipId, false), "Could not disable the test ZIP");
                 CustomDollLoader.init();
+                previous.run();
                 require(CustomDollLoader.getModel(MODEL_ID) == null && CustomDollLoader.getTexture(MODEL_ID) == null
                                 && CustomDollLoader.getLanguage("zh_cn", MODEL_ID).equals(MODEL_ID),
                         "The disabled local pack still supplies client assets");

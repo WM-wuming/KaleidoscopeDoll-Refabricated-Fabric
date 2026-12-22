@@ -27,7 +27,7 @@ public class WindChargeRendererMixin {
         if (!(state instanceof DollRenderStateDuck duck)) {
             return;
         }
-        if (duck.kaleidoscopeDoll$getDollItemState().isEmpty()) {
+        if (!duck.kaleidoscopeDoll$hasDollItemState()) {
             return;
         }
         poseStack.pushPose();

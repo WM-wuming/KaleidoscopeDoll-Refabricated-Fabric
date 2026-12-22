@@ -1,0 +1,166 @@
+// Build the shared gameplay sources against Minecraft 26.4's APIs. Version-specific behavior lives in src/compat/26.4.
+// 26.4 removes SoundType, moves renderer/screen registrations into BuiltInClientRegistries, changes GUI extraction
+// methods, serializes command permission checks, and bumps Forge Config API Port from v5 to v6.
+
+def translate264Common = { String line ->
+    line.replace("fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry", "fuzs.forgeconfigapiport.fabric.api.v6.ConfigRegistry")
+            .replace("import net.neoforged.fml.config.ModConfig;",
+                     "import fuzs.forgeconfigapiport.fabric.fml.config.ModConfig;")
+            .replace("ModConfig.Type.COMMON", "ModConfig.Type.LOCAL")
+}
+
+def translate264Main = { String line ->
+    def result = translate264Common(line)
+    result = result
+            .replace("import net.minecraft.world.level.block.SoundType;",
+                     "import net.minecraft.world.level.block.sounds.BlockSoundSets;")
+            .replace("SoundType.METAL", "BlockSoundSets.METAL")
+            .replace("SoundType.WOOL", "BlockSoundSets.WOOL")
+            .replace("SoundType.COPPER", "BlockSoundSets.COPPER")
+            .replace("SoundType.GLASS", "BlockSoundSets.GLASS")
+            .replace("Commands.LEVEL_GAMEMASTERS", "net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS")
+            .replace("Fluids.WATER.getSource(false)", "Fluids.WATER.getSource()")
+            .replace("SoundEvents.LARGE_AMETHYST_BUD_PLACE", "SoundEvents.LARGE_AMETHYST_BUD.placeSound().orElseThrow()")
+            .replace("SoundEvents.WOOL_BREAK", "SoundEvents.WOOL.breakSound().orElseThrow()")
+            .replace("SoundEvents.WOOL_PLACE", "SoundEvents.WOOL.placeSound().orElseThrow()")
+            .replace("Mth.clamp(", "com.kaleidoscopedoll.compat.Math264.clamp(")
+    result
+}
+
+def translate264Client = { String line ->
+    def result = translate264Common(line)
+    result = result
+            .replace("import net.minecraft.client.renderer.RenderPipelines;", "import net.minecraft.client.gui.GuiPipeline;")
+            .replace("RenderPipelines.GUI_TEXTURED", "GuiPipeline.TEXTURED")
+            .replace("Mth.clamp(", "com.kaleidoscopedoll.compat.Math264.clamp(")
+    result
+}
+
+def translatedSources = tasks.register("translate264Sources", Sync) {
+    inputs.file(layout.projectDirectory.file("gradle/26.4-sources.gradle"))
+    filteringCharset = "UTF-8"
+    into(layout.buildDirectory.dir("translated-264"))
+
+    from("src/main/java") {
+        into("main")
+        filter { String line -> translate264Main(line) }
+        filesMatching("**/block/entity/*.java") {
+            filter { String line -> line.replace("getUpdateTag(net.minecraft.core.HolderLookup.Provider",
+                    "getUpdateTag(net.minecraft.core.HolderGetter.Provider") }
+        }
+        filesMatching("**/command/subcommand/PackCommand.java") {
+            filter { String line -> line
+                        .replace("import com.mojang.brigadier.arguments.StringArgumentType;",
+                                 "import net.minecraft.commands.arguments.StringArgument;")
+                        .replace("StringArgumentType.greedyString()", "StringArgument.greedyString()")
+                        .replace("StringArgumentType.getString(", "StringArgument.getString(")
+                        .replace(".suggests((context, builder) -> suggestPacks(builder))",
+                                 ".suggests(net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, context, builder) -> suggestPacks(builder)))")
+            }
+        }
+        filesMatching("**/inventory/ComputerMenu.java") {
+            filter { String line -> line
+                    .replace("new Slot(input, 0, 108, 98)", "new Slot(input, 0, 108, 98, Slot.Section.INPUT)")
+                    .replace("new Slot(output, 0, 151, 98)", "new Slot(output, 0, 151, 98, Slot.Section.RESULT)")
+                    .replace("new Slot(inventory, i, 8 + i * 18, 184)", "new Slot(inventory, i, 8 + i * 18, 184, Slot.Section.HOTBAR)")
+                    .replace("new Slot(inventory, j + i * 9 + 9, 8 + j * 18, 126 + i * 18)",
+                             "new Slot(inventory, j + i * 9 + 9, 8 + j * 18, 126 + i * 18, Slot.Section.INVENTORY)") }
+        }
+    }
+
+    from("src/gametest/java") {
+        into("gametest")
+        filter { String line -> line
+                .replace("server.getCommands().getDispatcher()", "new TestCommands(server.getCommands())")
+                .replace("dispatcher.getCompletionSuggestions(dispatcher.parse(partial, guest))",
+                         "dispatcher.suggestions(partial, test.makeMockServerPlayerInLevel())")
+                .replace("Block.getDrops(state, level, absolute, blockEntity)",
+                         "Block.getDrops(state, level, absolute, blockEntity, null, net.minecraft.world.item.ItemStack.EMPTY)") }
+    }
+
+    from("src/clientsmoke/java") {
+        into("clientsmoke")
+        filter { String line -> line.replace("import net.minecraft.client.renderer.texture.DynamicTexture;", "") }
+    }
+
+    from("src/client/java") {
+        into("client")
+        filter { String line -> translate264Client(line) }
+        filesMatching("**/KaleidoscopeDollClient.java") {
+            filter { String line -> line
+                    .replace("import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;",
+                             "import net.minecraft.client.core.registries.BuiltInClientRegistries;")
+                    .replace("import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;",
+                             "import net.minecraft.core.Registry;")
+                    .replace("import net.minecraft.client.gui.screens.MenuScreens;", "")
+                    .replace("import net.minecraft.client.renderer.special.SpecialModelRenderers;", "")
+                    .replace("EntityRendererRegistry.register(ModEntities.DOLL, DollEntityRender::new);",
+                             "Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, BuiltInRegistries.ENTITY_TYPE.getKey(ModEntities.DOLL), (net.minecraft.client.renderer.entity.EntityRendererProvider<com.kaleidoscopedoll.entity.DollEntity>) DollEntityRender::new);")
+                    .replace("BlockEntityRendererRegistry.register(ModBlocks.CUSTOM_DOLL_BE, CustomDollRender::new);",
+                             "Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.CUSTOM_DOLL_BE), (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<com.kaleidoscopedoll.block.entity.CustomDollBlockEntity, com.kaleidoscopedoll.client.render.CustomDollRenderState>) CustomDollRender::new);")
+                    .replace("BlockEntityRendererRegistry.register(ModBlocks.DOLL_BE, DollBlockRender::new);",
+                             "Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.DOLL_BE), (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<com.kaleidoscopedoll.block.entity.DollBlockEntity, com.kaleidoscopedoll.render.DollBlockRenderState>) DollBlockRender::new);")
+                    .replace("BlockEntityRendererRegistry.register(ModBlocks.DOLL_MACHINE_BE, DollMachineRender::new);",
+                             "Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.DOLL_MACHINE_BE), (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<com.kaleidoscopedoll.block.entity.DollMachineBlockEntity, com.kaleidoscopedoll.render.DollBlockRenderState>) DollMachineRender::new);")
+                    .replace("SpecialModelRenderers.ID_MAPPER.put(", "Registry.register(BuiltInClientRegistries.SPECIAL_MODEL_RENDERER_TYPE,")
+                    .replace("MenuScreens.register(ModContainer.COMPUTER_CONTAINER, ComputerMenuScreen::new);",
+                             "Registry.register(BuiltInClientRegistries.MENU_SCREEN, BuiltInRegistries.MENU.getKey(ModContainer.COMPUTER_CONTAINER), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<com.kaleidoscopedoll.inventory.ComputerMenu, com.kaleidoscopedoll.client.gui.ComputerMenuScreen>) ComputerMenuScreen::new);") }
+        }
+        filesMatching("**/client/custom/*.java") {
+            filter { String line -> line
+                    .replace("import net.minecraft.client.renderer.texture.DynamicTexture;", "")
+                    .replace("final class CustomDollAssets {",
+                             "final class CustomDollAssets {\n    private final DynamicTexture.Registry ownedTextures = new DynamicTexture.Registry();")
+                    .replace("Minecraft.getInstance().getTextureManager().register(id, texture);", "ownedTextures.register(id, texture);")
+                    .replace("animatedTextures.clear();", "animatedTextures.clear();\n        ownedTextures.close();") }
+        }
+        filesMatching("**/mixin/client/SnowballParticleMixin.java") {
+            filter { String line -> line
+                    .replace("@Mixin(Snowball.class)",
+                             "@Mixin(net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableBallProjectile.class)")
+                    .replace("((Snowball) (Object) this).getItem()",
+                             "((net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile) (Object) this).getItem()") }
+        }
+        filesMatching("**/client/gui/ComputerMenuScreen.java") {
+            filter { String line -> line
+                    .replace("this.hoveredSlot != null && !this.hoveredSlot.hasItem()",
+                             "this.getHoveredSlot() != null && !this.getHoveredSlot().slot().hasItem()")
+                    .replace("protected void extractLabels(GuiGraphicsExtractor graphics, int xm, int ym)",
+                             "protected void extractLabels(GuiGraphicsExtractor graphics)")
+                    .replace("public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)",
+                             "public void extractBackground(GuiGraphicsExtractor graphics)")
+                    .replace("super.extractBackground(graphics, mouseX, mouseY, partialTick);", "super.extractBackground(graphics);")
+                    .replace("public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float partialTicks)",
+                             "public void extractRenderState(GuiGraphicsExtractor graphics)")
+                    .replace("super.extractRenderState(graphics, x, y, partialTicks);", "super.extractRenderState(graphics);")
+                    .replace("this.searchField.extractRenderState(graphics, x, y, partialTicks);", "this.searchField.extractRenderState(graphics);")
+                    .replace("this.isHovering(108, 98, 16, 16, x, y)",
+                             "this.isHovering(108, 98, 16, 16, graphics.mouseX(), graphics.mouseY())")
+                    .replace("tooltip.kaleidoscope_doll.computer.input\"), x, y)",
+                             "tooltip.kaleidoscope_doll.computer.input\"), graphics.mouseX(), graphics.mouseY())") }
+        }
+        filesMatching("**/client/gui/DollButton.java") {
+            filter { String line -> line
+                    .replace("protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)",
+                             "protected void extractWidgetRenderState(GuiGraphicsExtractor graphics)")
+                    .replace("this.doll, mouseX, mouseY)", "this.doll, graphics.mouseX(), graphics.mouseY())") }
+        }
+        filesMatching("**/client/gui/TweaksToolScreen.java") {
+            filter { String line -> line
+                    .replace("public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)",
+                             "public void extractRenderState(GuiGraphicsExtractor graphics)")
+                    .replace("super.extractRenderState(graphics, mouseX, mouseY, partialTick);", "super.extractRenderState(graphics);") }
+        }
+    }
+}
+
+def baseMain = file("src/main/java").canonicalFile
+def baseClient = file("src/client/java").canonicalFile
+def mainRoots = sourceSets.main.java.srcDirs.findAll { it.canonicalFile != baseMain }
+def clientRoots = sourceSets.client.java.srcDirs.findAll { it.canonicalFile != baseClient }
+sourceSets.main.java.setSrcDirs(mainRoots + [layout.buildDirectory.dir("translated-264/main")])
+sourceSets.client.java.setSrcDirs(clientRoots + [layout.buildDirectory.dir("translated-264/client")])
+sourceSets.gametest.java.setSrcDirs([layout.buildDirectory.dir("translated-264/gametest"), "src/compat/26.4/gametest"])
+ext.translatedSmokeSources = layout.buildDirectory.dir("translated-264/clientsmoke")
+tasks.withType(JavaCompile).configureEach { dependsOn(translatedSources) }
+tasks.matching { it.name == "sourcesJar" }.configureEach { dependsOn(translatedSources) }

@@ -1,6 +1,6 @@
 # 森罗物语：玩偶 · Minecraft Fabric 移植版
 
-这是 Kaleidoscope Doll（森罗物语：玩偶）面向 Minecraft Java Edition 的**非官方 Fabric 移植版**，默认目标为 26.3，其他支持版本见下表。[原版代码](https://github.com/KaleidoscopeMods/KaleidoscopeDoll/commit/62303aa58bbd5ee52498f3ad0fbf4a0c7d04c183)由 KaleidoscopeMods 维护，原作者为 ysbb 和 tartaric_acid；本仓库不代表上游官方发布。
+这是 Kaleidoscope Doll（森罗物语：玩偶）面向 Minecraft Java Edition 的**非官方 Fabric 移植版**，默认目标为 26.4.1，其他支持版本见下表。[原版代码](https://github.com/KaleidoscopeMods/KaleidoscopeDoll/commit/62303aa58bbd5ee52498f3ad0fbf4a0c7d04c183)由 KaleidoscopeMods 维护，原作者为 ysbb 和 tartaric_acid；本仓库不代表上游官方发布。
 
 ## 移植出处
 
@@ -48,6 +48,8 @@ Fabric 移植版作者：**WMwuming**。
 | 26.1.2    | 25+  | `0.155.3+26.1.2`       | `5.5.3`              | `26.1.5`                          |
 | 26.2      | 25+  | `0.161.0+26.2`         | `5.5.7`              | `26.2.1`                          |
 | 26.3      | 25+  | `0.166.2+26.3`         | `5.5.7`              | `26.3.1`                          |
+| 26.4      | 25+  | `0.170.0+26.4.1`       | `5.6`                | `26.4.2`                          |
+| 26.4.1    | 25+  | `0.170.0+26.4.1`       | `5.6`                | `26.4.2`                          |
 
 1.20.1、1.20.2 和 1.20.4 不包含风弹玩偶功能。1.21.4、1.21.5 和 1.21.8 不包含本模组的 JEI 配方集成。
 
@@ -55,10 +57,11 @@ Fabric 移植版作者：**WMwuming**。
 
 ```sh
 ./gradlew build
+./gradlew '-PminecraftTarget=26.4' build
 ./gradlew '-PminecraftTarget=26.1.2' build
 ```
 
-Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.3，产物位于 `build/libs/`；其他目标可传 `-PminecraftTarget`，产物位于对应的 `build/minecraft-<版本>/libs/`。
+Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.4.1，产物位于 `build/libs/`；其他目标可传 `-PminecraftTarget`，产物位于对应的 `build/minecraft-<版本>/libs/`，例如 `build/minecraft-26.4/libs/`。
 
 `-PminecraftTarget` 同时隔离各目标的 Gradle 项目缓存和构建输出，无需手动指定缓存目录。
 
@@ -66,7 +69,7 @@ Windows 将 `./gradlew` 换成 `.\gradlew.bat`。默认构建 26.3，产物位�
 
 使用 `./gradlew '-PminecraftTarget=26.1.2' -PclientSmoke runClient` 可运行客户端检查，验证主菜单、模组资源加载和加密资源包缓存。测试结束后客户端会自动退出，运行目录与平时的 `runClient` 分开。
 
-在 26.3 上可用 `./gradlew -PclientSmoke '-PserverSyncSmoke=127.0.0.1:25591' runClient` 验证实际联机同步。测试服仅在本机监听，给测试账号 `DollPackSmoke` 管理员权限，并加载名为 `sync-smoke` 的文件夹包：提供 `geometry.sync_smoke` 模型、同名 PNG，以及英文名称 `Synced Doll`。测试验证进服加载、在线启停和离服卸载。
+在 26.4.1 上可用 `./gradlew -PclientSmoke '-PserverSyncSmoke=127.0.0.1:25591' runClient` 验证实际联机同步。测试服仅在本机监听，给测试账号 `DollPackSmoke` 管理员权限，并加载名为 `sync-smoke` 的文件夹包：提供 `geometry.sync_smoke` 模型、同名 PNG，以及英文名称 `Synced Doll`。测试验证进服加载、在线启停和离服卸载。
 
 推送到 `fabric` 或向该分支提交拉取请求时，GitHub Actions 会为所有支持版本构建模组并运行世界测试和客户端检查，也可在 **Actions → Build** 手动运行。成功后可从该次运行的 **Artifacts** 下载对应版本的模组 JAR。
 

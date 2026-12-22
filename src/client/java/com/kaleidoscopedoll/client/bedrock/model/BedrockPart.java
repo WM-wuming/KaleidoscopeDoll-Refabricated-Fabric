@@ -70,10 +70,12 @@ public class BedrockPart {
             if (!this.cubes.isEmpty() || !this.children.isEmpty()) {
                 poseStack.pushPose();
                 this.translateAndRotateAndScale(poseStack);
-                this.compile(poseStack.last(), consumer, cubePackedLight, overlay, red, green, blue, alpha);
+                if (!cubes.isEmpty()) {
+                    this.compile(poseStack.last(), consumer, cubePackedLight, overlay, red, green, blue, alpha);
+                }
 
-                for (BedrockPart part : this.children) {
-                    part.render(poseStack, consumer, cubePackedLight, overlay, red, green, blue, alpha);
+                for (int i = 0; i < children.size(); i++) {
+                    children.get(i).render(poseStack, consumer, cubePackedLight, overlay, red, green, blue, alpha);
                 }
 
                 poseStack.popPose();
@@ -108,8 +110,9 @@ public class BedrockPart {
 
     public void translateAndRotateAndScale(PoseStack poseStack) {
         translateAndRotate(poseStack);
-        DollPoseStack.rotate(poseStack, additionalQuaternion);
-        poseStack.scale(xScale, yScale, zScale);
+        var q = additionalQuaternion;
+        if (q.x != 0 || q.y != 0 || q.z != 0 || q.w != 1) DollPoseStack.rotate(poseStack, q);
+        if (xScale != 1 || yScale != 1 || zScale != 1) poseStack.scale(xScale, yScale, zScale);
     }
 
     private void compile(PoseStack.Pose pose, VertexConsumer consumer, int lightmap, int overlay, float red, float green, float blue, float alpha) {
@@ -120,8 +123,8 @@ public class BedrockPart {
         NORMALS[3].set(normal.m20, normal.m21, normal.m22);
         NORMALS[4].set(-normal.m00, -normal.m01, -normal.m02);
         NORMALS[5].set(normal.m00, normal.m01, normal.m02);
-        for (BedrockCube bedrockCube : this.cubes) {
-            bedrockCube.compile(pose, NORMALS, consumer, lightmap, overlay, red, green, blue, alpha);
+        for (int i = 0; i < cubes.size(); i++) {
+            cubes.get(i).compile(pose, NORMALS, consumer, lightmap, overlay, red, green, blue, alpha);
         }
     }
 

@@ -9,12 +9,15 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 public final class PackCommand {
     private static final String ID = "pack";
@@ -34,13 +37,16 @@ public final class PackCommand {
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> packArgument() {
-        return Commands.argument(ID, StringArgumentType.greedyString()).suggests((context, builder) -> {
-            String prefix = builder.getRemainingLowerCase();
-            ServerCustomDollLoader.getPacks().keySet().stream()
-                    .filter(id -> id.toLowerCase(Locale.ROOT).startsWith(prefix))
-                    .forEach(builder::suggest);
-            return builder.buildFuture();
-        });
+        return Commands.argument(ID, StringArgumentType.greedyString())
+                .suggests((context, builder) -> suggestPacks(builder));
+    }
+
+    private static CompletableFuture<Suggestions> suggestPacks(SuggestionsBuilder builder) {
+        String prefix = builder.getRemainingLowerCase();
+        ServerCustomDollLoader.getPacks().keySet().stream()
+                .filter(id -> id.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .forEach(builder::suggest);
+        return builder.buildFuture();
     }
 
     private static int list(CommandContext<CommandSourceStack> context) {

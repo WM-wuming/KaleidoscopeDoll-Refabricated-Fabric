@@ -33,8 +33,7 @@ public class BedrockCubeBox implements BedrockCube {
     protected final float x;
     protected final float y;
     protected final float z;
-    protected final float[] uvs;
-    protected final int[][] uvOrder;
+    private final float[][] faces = new float[NUM_CUBE_FACES][];
 
     static {
         for (int i = 0; i < VERTICES.length; i++) {
@@ -57,18 +56,18 @@ public class BedrockCubeBox implements BedrockCube {
         float scaleU = 1.0f / texWidth;
         float scaleV = 1.0f / texHeight;
 
-        this.uvs = new float[9];
-        this.uvs[0] = scaleU * texOffX;
-        this.uvs[1] = scaleU * (texOffX + dz);
-        this.uvs[2] = scaleU * (texOffX + dz + dx);
-        this.uvs[3] = scaleU * (texOffX + dz + dx + dx);
-        this.uvs[4] = scaleU * (texOffX + dz + dx + dz);
-        this.uvs[5] = scaleU * (texOffX + dz + dx + dz + dx);
-        this.uvs[6] = scaleV * texOffY;
-        this.uvs[7] = scaleV * (texOffY + dz);
-        this.uvs[8] = scaleV * (texOffY + dz + dy);
-
-        this.uvOrder = mirror ? UV_ORDER_MIRRORED : UV_ORDER_NO_MIRROR;
+        float[] uvs = {
+                scaleU * texOffX, scaleU * (texOffX + dz), scaleU * (texOffX + dz + dx),
+                scaleU * (texOffX + dz + dx + dx), scaleU * (texOffX + dz + dx + dz),
+                scaleU * (texOffX + dz + dx + dz + dx), scaleV * texOffY,
+                scaleV * (texOffY + dz), scaleV * (texOffY + dz + dy)
+        };
+        int[][] order = mirror ? UV_ORDER_MIRRORED : UV_ORDER_NO_MIRROR;
+        for (int i = 0; i < NUM_CUBE_FACES; i++) {
+            float left = uvs[order[i][0]], right = uvs[order[i][1]];
+            float top = uvs[order[i][2]], bottom = uvs[order[i][3]];
+            faces[i] = new float[]{right, top, left, top, left, bottom, right, bottom};
+        }
     }
 
     protected void prepareVertices(Matrix4f pose) {
@@ -91,13 +90,7 @@ public class BedrockCubeBox implements BedrockCube {
         prepareVertices(matrix4f);
 
         for (int i = 0; i < NUM_CUBE_FACES; i++) {
-            consumer.addVertex(VERTICES[VERTEX_ORDER[i][0]].x, VERTICES[VERTEX_ORDER[i][0]].y, VERTICES[VERTEX_ORDER[i][0]].z).setColor(r, g, b, a).setUv(uvs[uvOrder[i][1]], uvs[uvOrder[i][2]]).setOverlay(overlay).setLight(lightmap).setNormal(normals[i].x, normals[i].y, normals[i].z);
-
-            consumer.addVertex(VERTICES[VERTEX_ORDER[i][1]].x, VERTICES[VERTEX_ORDER[i][1]].y, VERTICES[VERTEX_ORDER[i][1]].z).setColor(r, g, b, a).setUv(uvs[uvOrder[i][0]], uvs[uvOrder[i][2]]).setOverlay(overlay).setLight(lightmap).setNormal(normals[i].x, normals[i].y, normals[i].z);
-
-            consumer.addVertex(VERTICES[VERTEX_ORDER[i][2]].x, VERTICES[VERTEX_ORDER[i][2]].y, VERTICES[VERTEX_ORDER[i][2]].z).setColor(r, g, b, a).setUv(uvs[uvOrder[i][0]], uvs[uvOrder[i][3]]).setOverlay(overlay).setLight(lightmap).setNormal(normals[i].x, normals[i].y, normals[i].z);
-
-            consumer.addVertex(VERTICES[VERTEX_ORDER[i][3]].x, VERTICES[VERTEX_ORDER[i][3]].y, VERTICES[VERTEX_ORDER[i][3]].z).setColor(r, g, b, a).setUv(uvs[uvOrder[i][1]], uvs[uvOrder[i][3]]).setOverlay(overlay).setLight(lightmap).setNormal(normals[i].x, normals[i].y, normals[i].z);
+            BedrockCube.emitFace(consumer, VERTICES, i, normals[i], faces[i], lightmap, overlay, r, g, b, a);
         }
     }
 }

@@ -17,5 +17,7 @@ public interface DollRenderStateDuck {
 
     ItemStackRenderState kaleidoscopeDoll$getDollItemState();
 
+    boolean kaleidoscopeDoll$hasDollItemState();
+
     void kaleidoscopeDoll$clearDollItemState();
 }

@@ -368,6 +368,10 @@ def sourceTranslation = tasks.register("translateLegacySources", Sync) {
                     }
                 }
                 if (preItemDefinitions && side == "client") {
+                    filesMatching("**/CustomDollReloadListener.java") {
+                        filter { String line -> line.replace("ResourceManager manager, Executor executor)",
+                                "ResourceManager manager, net.minecraft.util.profiling.ProfilerFiller profiler, Executor executor)") }
+                    }
                     exclude "**/DollRenderStateDuck.java", "**/EntityRenderStateMixin.java",
                             "**/EntityRendererMixin.java", "**/LivingEntityRendererMixin.java"
                     filesMatching("**/client/gui/*.java") {

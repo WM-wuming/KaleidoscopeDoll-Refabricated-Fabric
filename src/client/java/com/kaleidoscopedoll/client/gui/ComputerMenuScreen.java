@@ -42,7 +42,8 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
     private static final Identifier BG = Identifier.fromNamespaceAndPath(KaleidoscopeDoll.MOD_ID, "textures/gui/computer.png");
     private static final int MAX_DOLLS_PER_PAGE = 32;
 
-    private List<ItemStack> dolls = Lists.newArrayList();
+    private final List<ItemStack> dolls = Lists.newArrayList();
+    private final List<DollButton> pageButtons = Lists.newArrayList();
     private int currentPage = 0;
     private float scrollOffs;
     private boolean scrolling;
@@ -70,7 +71,21 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
         } else {
             this.getSearchDolls(searchText);
         }
+        currentPage = Math.max(0, Math.min(currentPage, getOffscreenRows()));
+        pageButtons.clear();
+        addPageButtons();
+    }
 
+    private void updatePage() {
+        int next = Math.round(scrollOffs * getOffscreenRows());
+        if (next == currentPage) return;
+        currentPage = next;
+        pageButtons.forEach(this::removeWidget);
+        pageButtons.clear();
+        addPageButtons();
+    }
+
+    private void addPageButtons() {
         int start = currentPage * MAX_DOLLS_PER_PAGE;
         int end = Math.min(start + MAX_DOLLS_PER_PAGE, this.dolls.size());
         List<ItemStack> dollsToShow = this.dolls.subList(start, end);
@@ -82,14 +97,16 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
             ItemStack item = dollsToShow.get(i);
             int x = xPos + (i % 8) * xOffset;
             int y = yPos + (i / 8) * yOffset;
-            this.addRenderableWidget(new DollButton(x, y, item, (button, batch) -> {
+            var dollButton = new DollButton(x, y, item, (button, batch) -> {
                 button.setFocused(!button.isFocused());
                 if (batch && ClientPlayNetworking.canSend(NetworkHandler.ComputerDollBatchClickPayload.TYPE)) {
                     ClientPlayNetworking.send(new NetworkHandler.ComputerDollBatchClickPayload(item));
                 } else {
                     ClientPlayNetworking.send(new NetworkHandler.ComputerDollClickPayload(item));
                 }
-            }));
+            });
+            pageButtons.add(dollButton);
+            this.addRenderableWidget(dollButton);
         }
     }
 
@@ -247,8 +264,7 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
         if (this.scrolling && this.isScrollBarActive()) {
             float yOffset = (float) event.y() - this.topPos - 17;
             this.scrollOffs = Mth.clamp(yOffset / 57, 0F, 1F);
-            this.currentPage = (int) ((this.scrollOffs * this.getOffscreenRows()) + 0.5);
-            this.init();
+            this.updatePage();
             return true;
         } else {
             return super.mouseDragged(event, dragX, dragY);
@@ -261,8 +277,7 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
             int offscreenRows = this.getOffscreenRows();
             float scrollAmount = (float) scrollY / offscreenRows;
             this.scrollOffs = Mth.clamp(this.scrollOffs - scrollAmount, 0.0F, 1.0F);
-            this.currentPage = (int) ((this.scrollOffs * offscreenRows) + 0.5);
-            this.init();
+            this.updatePage();
         }
         return true;
     }
@@ -281,6 +296,7 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
         if (this.searchField.keyPressed(event)) {
             if (!Objects.equals(preText, this.searchField.getValue())) {
                 currentPage = 0;
+                scrollOffs = 0;
                 this.init();
             }
             return true;
@@ -301,6 +317,7 @@ public class ComputerMenuScreen extends AbstractContainerScreen<ComputerMenu> {
         if (this.searchField.charTyped(event)) {
             if (!Objects.equals(perText, this.searchField.getValue())) {
                 currentPage = 0;
+                scrollOffs = 0;
                 this.init();
             }
             return true;

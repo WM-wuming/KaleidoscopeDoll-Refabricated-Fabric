@@ -12,6 +12,11 @@ plugins {
 }
 
 def target = providers.gradleProperty("minecraftTarget").orElse(project.minecraft_version).get()
+def profile264 = [
+    fabric: project.fabric_version, gecko: project.geckolib_id, geckoVersion: project.geckolib_version,
+    config: project.forge_config_api_port_version, jei: project.jei_id, resourcePack: [104, 0], dataPack: [129, 0],
+    compatibility: "26.4"
+]
 def targets = [
     "1.20.1": [fabric: "0.92.12+1.20.1", gecko: "rt5We1KU", geckoVersion: "4.8.6", config: "HvR3IdRE", jei: "ULSjaCQA", resourcePack: [15, 0], dataPack: [15, 0], java: 17],
     "1.20.2": [fabric: "0.91.6+1.20.2", gecko: "496UKM7k", geckoVersion: "4.3.1", config: "sK1XwxTt", nightConfig: "3.6.6", jei: "7Qec2BlS", resourcePack: [18, 0], dataPack: [18, 0], java: 17, baseline: "1.20.1"],
@@ -27,17 +32,16 @@ def targets = [
     "26.1":   [fabric: "0.145.1+26.1", gecko: "yUpAp23B", geckoVersion: "5.5", config: "J2q1Fj7S", jei: "W10KOrSH", resourcePack: [84, 0], dataPack: [101, 1]],
     "26.1.2": [fabric: "0.155.3+26.1.2", gecko: "rZnYqWVd", geckoVersion: "5.5.3", config: "jUe0ucoE", jei: "J55aCpsE", resourcePack: [84, 0], dataPack: [101, 1]],
     "26.2":   [fabric: "0.161.0+26.2", gecko: "FJ4Z5QYo", geckoVersion: "5.5.7", config: "rSd3GiG8", jei: "j62WSkzi", resourcePack: [88, 0], dataPack: [107, 1]],
-    (project.minecraft_version): [
-        fabric: project.fabric_version, geckoVersion: project.geckolib_version,
-        config: project.forge_config_api_port_version, resourcePack: [97, 1], dataPack: [121, 0]
-    ]
+    "26.3":   [fabric: "0.166.2+26.3", geckoVersion: "5.5.7", config: "JpKvrr9J", jei: "An9XrXNY", resourcePack: [97, 1], dataPack: [121, 0], compatibility: "26.3"],
+    "26.4":   profile264,
+    "26.4.1": profile264
 ]
 def profile = targets[target]
 if (profile == null) {
     throw new GradleException("Unsupported Minecraft target '${target}'. Use one of: ${targets.keySet().join(', ')}")
 }
-def compatibility = target == project.minecraft_version ? "26.3" : "26.1-26.2"
-def minecraftDependency = target == project.minecraft_version ? "~${target}" : target
+def compatibility = profile.compatibility ?: "26.1-26.2"
+def minecraftDependency = target
 def javaRelease = profile.java ?: 25
 def remapped = javaRelease < 25
 def legacyBaseline = profile.baseline ?: target
@@ -91,6 +95,9 @@ fabricApi {
         enableClientGameTests = false
         clearRunDirectory = false
     }
+}
+if (compatibility == "26.4") {
+    apply from: 'gradle/26.4-sources.gradle'
 }
 if (target != project.minecraft_version) {
     loom.runs.configureEach {
@@ -239,7 +246,7 @@ processResources {
         }
     }
 
-    if (target != project.minecraft_version) {
+    if (compatibility == "26.1-26.2") {
         doLast {
             // 26.3 collapsed loot conditions; older versions expect a list at each pool/entry.
             def restoreConditions = { Map node ->

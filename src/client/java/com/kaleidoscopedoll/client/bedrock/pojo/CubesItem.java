@@ -80,9 +80,12 @@ public class CubesItem {
     }
 
     public static class Deserializer implements JsonDeserializer<CubesItem> {
+        // Separate from the model Gson so parsing the exposed fields cannot recurse into this adapter.
+        private static final Gson FIELDS = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create();
+
         @Override
         public CubesItem deserialize(JsonElement json, Type type, JsonDeserializationContext context) throws JsonParseException {
-            CubesItem cube = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(json, CubesItem.class);
+            CubesItem cube = FIELDS.fromJson(json, CubesItem.class);
             if (json.isJsonObject()) {
                 JsonObject obj = json.getAsJsonObject();
 
@@ -95,7 +98,7 @@ public class CubesItem {
                     }
                 }
                 if (uvElement.isJsonObject()) {
-                    cube.faceUv = new Gson().fromJson(uvElement, FaceUVsItem.class);
+                    cube.faceUv = context.deserialize(uvElement, FaceUVsItem.class);
                 }
 
                 JsonElement mirrorElement = obj.get("mirror");

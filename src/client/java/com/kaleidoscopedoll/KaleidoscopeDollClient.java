@@ -46,7 +46,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.CreativeModeTab;
 
-import java.io.IOException;
 import java.util.Optional;
 
 public class KaleidoscopeDollClient implements ClientModInitializer {
@@ -118,41 +117,37 @@ public class KaleidoscopeDollClient implements ClientModInitializer {
     }
 
     private static void onCustomDollReload(NetworkHandler.CustomDollReloadPayload payload) {
-        try {
-            CustomDollLoader.init();
+        CustomDollLoader.reloadAsync();
 
-            // 如自己不是主机，则使用服务端同步的模型 ID
-            Minecraft mc = Minecraft.getInstance();
-            if (!mc.isLocalServer()) {
-                ServerCustomDollLoader.getModels().clear();
-                ServerCustomDollLoader.getModels().addAll(payload.modelIds());
+        // 如自己不是主机，则使用服务端同步的模型 ID
+        Minecraft mc = Minecraft.getInstance();
+        if (!mc.isLocalServer()) {
+            ServerCustomDollLoader.getModels().clear();
+            ServerCustomDollLoader.getModels().addAll(payload.modelIds());
+        }
+
+        FeatureFlagSet features = Optional.ofNullable(mc.player)
+                .map(p -> p.connection)
+                .map(ClientPacketListener::enabledFeatures)
+                .orElse(FeatureFlagSet.of());
+
+        boolean hasOperatorItemsTabPermissions =
+                mc.options.operatorItemsTab().get() ||
+                Optional.ofNullable(mc.player)
+                        .map(Player::canUseGameMasterBlocks)
+                        .orElse(false);
+
+        if (mc.level != null) {
+            RegistryAccess registryAccess = mc.level.registryAccess();
+            CreativeModeTab.ItemDisplayParameters parameters =
+                    new CreativeModeTab.ItemDisplayParameters(features, hasOperatorItemsTabPermissions, registryAccess);
+
+            if (ModCreativeTabs.CUSTOM_DOLL_TAB_INSTANCE != null) {
+                ModCreativeTabs.CUSTOM_DOLL_TAB_INSTANCE.buildContents(parameters);
             }
-
-            FeatureFlagSet features = Optional.ofNullable(mc.player)
-                    .map(p -> p.connection)
-                    .map(ClientPacketListener::enabledFeatures)
-                    .orElse(FeatureFlagSet.of());
-
-            boolean hasOperatorItemsTabPermissions =
-                    mc.options.operatorItemsTab().get() ||
-                    Optional.ofNullable(mc.player)
-                            .map(Player::canUseGameMasterBlocks)
-                            .orElse(false);
-
-            if (mc.level != null) {
-                RegistryAccess registryAccess = mc.level.registryAccess();
-                CreativeModeTab.ItemDisplayParameters parameters =
-                        new CreativeModeTab.ItemDisplayParameters(features, hasOperatorItemsTabPermissions, registryAccess);
-
-                if (ModCreativeTabs.CUSTOM_DOLL_TAB_INSTANCE != null) {
-                    ModCreativeTabs.CUSTOM_DOLL_TAB_INSTANCE.buildContents(parameters);
-                }
-                if (ModCreativeTabs.ENTITY_DOLL_TAB_INSTANCE != null) {
-                    ModCreativeTabs.ENTITY_DOLL_TAB_INSTANCE.buildContents(parameters);
-                }
+            if (ModCreativeTabs.ENTITY_DOLL_TAB_INSTANCE != null) {
+                ModCreativeTabs.ENTITY_DOLL_TAB_INSTANCE.buildContents(parameters);
             }
-        } catch (IOException e) {
-            KaleidoscopeDoll.LOGGER.error("Failed to reload custom dolls", e);
         }
     }
 }

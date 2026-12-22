@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class ClientDollPackSync {
     private static ClientPacketListener connection;
@@ -23,6 +24,7 @@ public final class ClientDollPackSync {
     private static Selection active = Selection.EMPTY;
     private static List<MemoryDollPack> preparedPacks = List.of();
     private static boolean mounted;
+    private static volatile Set<String> mountedSources = Set.of();
 
     private ClientDollPackSync() {
     }
@@ -131,6 +133,7 @@ public final class ClientDollPackSync {
         if (active != Selection.EMPTY) {
             discardPreparedPacks();
             active = Selection.EMPTY;
+            mountedSources = Set.of();
             client.reloadResourcePacks();
         }
     }
@@ -155,6 +158,7 @@ public final class ClientDollPackSync {
 
     public static List<PackResources> addToReload(Minecraft client, List<PackResources> packs, boolean recovery) {
         mounted = false;
+        mountedSources = Set.of();
         if (recovery || connection == null || client.getConnection() != connection || active.packs().isEmpty()) {
             return packs;
         }
@@ -175,6 +179,7 @@ public final class ClientDollPackSync {
             }
         }
         // The resource manager owns these handles; the pack repository never sees them.
+        mountedSources = Set.copyOf(active.paths(cache).stream().map(ServerDollPackCache::sourceId).toList());
         sources.addAll(packs);
         mounted = true;
         return sources;
@@ -189,11 +194,8 @@ public final class ClientDollPackSync {
         return true;
     }
 
-    static boolean isCurrentSource(String sourceId) {
-        return sourceId.startsWith(ServerDollPackCache.SOURCE_PREFIX)
-                && connection != null && Minecraft.getInstance().getConnection() == connection
-                && active.packs().stream().anyMatch(info ->
-                        ServerDollPackCache.sourceId(cache.path(info, active.key())).equals(sourceId));
+    static Set<String> mountedSources() {
+        return mountedSources;
     }
 
     private record Selection(List<DollPackPackets.PackInfo> packs, byte[] key) {

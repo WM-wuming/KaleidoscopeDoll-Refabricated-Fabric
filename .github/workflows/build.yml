@@ -66,6 +66,12 @@ jobs:
             output: build/minecraft-26.2/libs
           - minecraft: '26.3'
             target_java: '25'
+            output: build/minecraft-26.3/libs
+          - minecraft: '26.4'
+            target_java: '25'
+            output: build/minecraft-26.4/libs
+          - minecraft: '26.4.1'
+            target_java: '25'
             output: build/libs
     steps:
       - name: Check out code
@@ -87,7 +93,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
           # SDL 3's GLX path cannot find a matching visual on the Xvfb runner.
-          SDL_VIDEO_FORCE_EGL: ${{ matrix.minecraft == '26.3' && '1' || '0' }}
+          SDL_VIDEO_FORCE_EGL: ${{ (matrix.minecraft == '26.3' || startsWith(matrix.minecraft, '26.4')) && '1' || '0' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri libegl1 libegl-mesa0 mesa-vulkan-drivers

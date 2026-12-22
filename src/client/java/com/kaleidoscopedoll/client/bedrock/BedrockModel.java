@@ -13,7 +13,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.LinkedList;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -33,7 +33,7 @@ public class BedrockModel {
     /**
      * 哪些模型需要渲染。加载进父骨骼的子骨骼是不需要渲染的
      */
-    protected final List<BedrockPart> shouldRender = new LinkedList<>();
+    protected final List<BedrockPart> shouldRender = new ArrayList<>();
     /**
      * 模型的 AABB
      */
@@ -183,11 +183,13 @@ public class BedrockModel {
                 }
             }
         }
+        // Pivot conversion is complete. Do not retain the parsed cubes and UV arrays.
+        indexBones.clear();
     }
 
     public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
-        for (BedrockPart model : shouldRender) {
-            model.render(poseStack, buffer, packedLight, packedOverlay);
+        for (int i = 0; i < shouldRender.size(); i++) {
+            shouldRender.get(i).render(poseStack, buffer, packedLight, packedOverlay);
         }
     }
 

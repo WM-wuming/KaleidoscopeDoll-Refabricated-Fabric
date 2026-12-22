@@ -25,6 +25,7 @@ final class CustomDollAssets {
     final Map<String, BedrockModel> models = new HashMap<>();
     final Map<String, Map<String, String>> languages = new HashMap<>();
     final Map<String, Identifier> textures = new HashMap<>();
+    private final Map<String, PreparedTexture> pending = new HashMap<>();
     private final Map<String, AnimatedTexture> animatedTextures = new HashMap<>();
 
     void read(Kind kind, String name, InputStream stream) throws IOException {
@@ -59,13 +60,43 @@ final class CustomDollAssets {
                         throw e;
                     }
                 }
-                DynamicTexture texture = new DynamicTexture(() -> "custom_doll_" + name, image);
-                Minecraft.getInstance().getTextureManager().register(id, texture);
-                textures.put(name, id);
-                var previous = animatedTextures.remove(name);
-                if (previous != null) previous.animation().close();
-                if (animation != null) animatedTextures.put(name, new AnimatedTexture(animation, texture));
+                var previous = pending.put(name, new PreparedTexture(id, image, animation));
+                if (previous != null) previous.close();
             }
+        }
+    }
+
+    // Only the client thread can create and register GPU textures.
+    void uploadTextures() {
+        pending.forEach((name, prepared) -> {
+            var image = prepared.image();
+            var id = prepared.id();
+            DynamicTexture texture = null;
+            try {
+                texture = new DynamicTexture(() -> "custom_doll_" + name, image);
+                Minecraft.getInstance().getTextureManager().register(id, texture);
+            } catch (RuntimeException e) {
+                if (texture != null) texture.close();
+                else image.close();
+                if (prepared.animation() != null) prepared.animation().close();
+                KaleidoscopeDoll.LOGGER.error("Failed to upload doll texture {}", name, e);
+                return;
+            }
+            textures.put(name, id);
+            if (prepared.animation() != null) animatedTextures.put(name, new AnimatedTexture(prepared.animation(), texture));
+        });
+        pending.clear();
+    }
+
+    void discardPending() {
+        pending.values().forEach(PreparedTexture::close);
+        pending.clear();
+    }
+
+    private record PreparedTexture(Identifier id, NativeImage image, AnimatedDollTexture animation) {
+        void close() {
+            image.close();
+            if (animation != null) animation.close();
         }
     }
 

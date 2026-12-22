@@ -15,7 +15,7 @@ public class EntityRenderStateMixin implements DollRenderStateDuck {
     private boolean kaleidoscopeDoll$dollAboveHelmet;
 
     @Unique
-    private final ItemStackRenderState kaleidoscopeDoll$dollItemState = new ItemStackRenderState();
+    private ItemStackRenderState kaleidoscopeDoll$dollItemState;
 
     @Override
     public void kaleidoscopeDoll$setDollAboveHelmet(boolean value) {
@@ -29,11 +29,19 @@ public class EntityRenderStateMixin implements DollRenderStateDuck {
 
     @Override
     public ItemStackRenderState kaleidoscopeDoll$getDollItemState() {
+        if (this.kaleidoscopeDoll$dollItemState == null) {
+            this.kaleidoscopeDoll$dollItemState = new ItemStackRenderState();
+        }
         return this.kaleidoscopeDoll$dollItemState;
     }
 
     @Override
+    public boolean kaleidoscopeDoll$hasDollItemState() {
+        return this.kaleidoscopeDoll$dollItemState != null && !this.kaleidoscopeDoll$dollItemState.isEmpty();
+    }
+
+    @Override
     public void kaleidoscopeDoll$clearDollItemState() {
-        this.kaleidoscopeDoll$dollItemState.clear();
+        if (this.kaleidoscopeDoll$dollItemState != null) this.kaleidoscopeDoll$dollItemState.clear();
     }
 }
